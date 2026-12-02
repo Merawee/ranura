@@ -16,4 +16,5 @@ Es un juego original, inspirado en la mecánica de "Race Time" (PeopleFun, ya ce
 ## Desarrollo
 - Servir con `python -m http.server` (usa módulos ES).
 - `?day=YYYY-MM-DD` fuerza el circuito de un día (para depurar).
-- Despliegue: GitHub Pages, repo Merawee/ranura, rama main.
+- Despliegue: GitHub Pages (https://merawee.github.io/ranura/), repo Merawee/ranura, rama main.
+- Supabase: proyecto propio "ranura" (ref nphijuaqzhuhkxcqlgxx, org Mera), contraseña de la BD en `.env.local`. No mezclar con otros proyectos (instrucción del usuario). Se pausó aiddocs para liberar la plaza gratis.
