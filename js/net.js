@@ -1,0 +1,37 @@
+// Capa online: registro de nombre, envío de tiempos, tabla y fantasmas.
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+
+export const online = !!(SUPABASE_URL && SUPABASE_KEY);
+const H = () => ({ apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json' });
+
+async function withTimeout(p, ms = 8000) {
+  let t;
+  return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error('timeout')), ms); })]).finally(() => clearTimeout(t));
+}
+async function rpc(fn, body) {
+  const r = await withTimeout(fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: H(), body: JSON.stringify(body) }));
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+async function get(q) {
+  const r = await withTimeout(fetch(`${SUPABASE_URL}/rest/v1/${q}`, { headers: H() }));
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+export async function register(me, name) {
+  return rpc('register_player', { p_id: me.id, p_secret: me.secret, p_name: name });
+}
+export async function submit(me, track, ms, car, ghost) {
+  return rpc('submit_score', { p_id: me.id, p_secret: me.secret, p_track: track, p_time: ms, p_car: car, p_ghost: ghost });
+}
+export async function rank(me, track) {
+  return rpc('player_rank', { p_track: track, p_id: me.id });
+}
+export async function top(track, limit = 100) {
+  return get(`scores?select=player_id,name,time_ms,car&track=eq.${encodeURIComponent(track)}&order=time_ms.asc,updated_at.asc&limit=${limit}`);
+}
+export async function ghost(track, playerId) {
+  const r = await get(`scores?select=name,time_ms,car,ghost&track=eq.${encodeURIComponent(track)}&player_id=eq.${encodeURIComponent(playerId)}`);
+  return r[0] || null;
+}

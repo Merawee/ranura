@@ -1,0 +1,111 @@
+// Física de un coche de ranura: acelerar manteniendo, frenar soltando,
+// derrape hacia fuera si se supera el agarre, salida si se cruza el borde.
+import { W, DS, sample } from './track.js';
+
+export const STEP = 1 / 240;
+export const LAPS = 2;
+export const P = {
+  VMAX: 345,      // velocidad máxima (u/s)
+  ACC: 360,       // aceleración base
+  BRAKE: 250,     // frenada al soltar
+  DRAG: 0.55,     // frenada proporcional a la velocidad al soltar
+  ROLL: 0.04,     // rozamiento con gas
+  G: 300,         // agarre lateral (u/s²)
+  SLIDE: 165,     // velocidad de derrape por exceso de agarre
+  CREEP: 20,      // deriva hacia el interior cuando se va despacio en curva
+  INNER: 24,      // centro del carril interior
+  CRASH_T: 1.05,  // segundos fuera de pista
+};
+
+export function newCar() {
+  return { s: 0, d: 0, v: 0, ddot: 0, ex: 0, sgn: 0, crash: 0, cx: 0, cy: 0, cvx: 0, cvy: 0, crot: 0, cspin: 0, crashes: 0, slideT: 0 };
+}
+
+// Avanza un paso. Devuelve 'crash' si el coche se sale en este paso.
+export function step(t, c, throttle) {
+  const dt = STEP;
+  if (c.crash > 0) {
+    c.crash -= dt;
+    c.cx += c.cvx * dt; c.cy += c.cvy * dt;
+    const f = Math.pow(0.06, dt); c.cvx *= f; c.cvy *= f;
+    c.crot += c.cspin * dt; c.cspin *= Math.pow(0.2, dt);
+    if (c.crash <= 0) { c.crash = 0; c.v = 0; c.d = -c.sgn * (W - 10); c.ddot = 0; c.ex = 0; }
+    return null;
+  }
+  // velocidad longitudinal
+  if (throttle) c.v += (P.ACC * (1 - c.v / P.VMAX) - P.ROLL * c.v) * dt;
+  else c.v -= (P.BRAKE + P.DRAG * c.v) * dt;
+  if (c.v < 0) c.v = 0;
+
+  const q = sample(t, c.s);
+  const k = q.k;
+  const den = Math.max(0.25, 1 - k * c.d);
+  const keff = k / den;
+  const alat = c.v * c.v * Math.abs(keff);
+  const sgn = Math.sign(k);
+  let ddot = 0;
+  c.ex = 0;
+  if (alat > P.G && sgn !== 0) {
+    const ex = (alat - P.G) / P.G;
+    c.ex = ex;
+    ddot = -sgn * Math.min(P.SLIDE * ex + 14, 280);
+    c.v -= c.v * 0.55 * Math.min(ex, 1.5) * dt; // el derrape come velocidad
+  } else if (Math.abs(k) > 1 / 450 && alat < 0.5 * P.G && sgn * c.d < P.INNER) {
+    ddot = sgn * P.CREEP * (1 - alat / (0.5 * P.G));
+  }
+  c.ddot = ddot;
+  c.d += ddot * dt;
+  c.sgn = sgn || c.sgn;
+  c.s += (c.v / den) * dt;
+
+  if (Math.abs(c.d) > W + 3) {
+    // fuera: sale despedido en la dirección de marcha
+    const ang = Math.atan2(q.ty, q.tx) + Math.atan2(ddot, Math.max(c.v, 1));
+    const out = c.d > 0 ? 1 : -1;
+    c.sgn = -out;
+    c.cx = q.x - q.ty * c.d; c.cy = q.y + q.tx * c.d;
+    const sp = Math.max(c.v, 120);
+    c.cvx = Math.cos(ang) * sp - q.ty * out * 60;
+    c.cvy = Math.sin(ang) * sp + q.tx * out * 60;
+    c.crot = ang; c.cspin = (out > 0 ? -1 : 1) * 14;
+    c.crash = P.CRASH_T;
+    c.crashes++;
+    c.d = out * (W - 10);
+    return 'crash';
+  }
+  return null;
+}
+
+// Piloto automático: frena justo a tiempo antes de cada curva (para el
+// tiempo objetivo y para tener un rival cuando aún no hay récords).
+export function makeBot(t, margin = 0.97) {
+  const n = t.n, vs = new Float32Array(n);
+  for (let i = 0; i < n; i++) vs[i] = Math.abs(t.k[i]) < 1e-5 ? 9999 : Math.sqrt((P.G * margin) / Math.abs(t.k[i]));
+  return (c) => {
+    if (c.crash > 0) return false;
+    const i0 = Math.floor(c.s / DS);
+    const look = Math.ceil((c.v * c.v) / (2 * P.BRAKE) / DS) + 6;
+    let lim = 9999;
+    for (let j = 0; j < look; j++) {
+      const v = vs[(i0 + j) % n], x = j * DS;
+      const braking = P.BRAKE + P.DRAG * v * 0.5;
+      const l = Math.sqrt(v * v + 2 * braking * x);
+      if (l < lim) lim = l;
+    }
+    return c.v < lim - 1;
+  };
+}
+
+export function simulateBot(t) {
+  const c = newCar(), bot = makeBot(t), ghost = [];
+  const goal = t.L * LAPS;
+  let ticks = 0, prev = 0;
+  while (c.s < goal && ticks < 240 * 300) {
+    if (ticks % 8 === 0) ghost.push([Math.round(c.s * 10) / 10, Math.round(c.d)]);
+    prev = c.s;
+    step(t, c, bot(c));
+    ticks++;
+  }
+  const f = (goal - prev) / Math.max(1e-6, c.s - prev);
+  return { time: (ticks - 1 + f) * STEP, ghost };
+}

@@ -1,0 +1,11 @@
+{
+  "name": "Ranura",
+  "short_name": "Ranura",
+  "description": "Carreras contrarreloj con un solo dedo. Circuito nuevo cada día.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#14161c",
+  "theme_color": "#14161c",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
