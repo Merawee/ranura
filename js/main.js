@@ -90,6 +90,7 @@ function audioInit() {
     o1.connect(f); o2.connect(f); f.connect(g); g.connect(ac.destination);
     o1.start(); o2.start();
     eng = { o1, o2, f, g };
+    loadClips();
   } catch { ac = null; }
 }
 function engine(v, on, active) {
@@ -111,6 +112,23 @@ function noise(dur = 0.35, vol = 0.25) {
   for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
   const s = ac.createBufferSource(), g = ac.createGain(); g.gain.value = vol;
   s.buffer = b; s.connect(g); g.connect(ac.destination); s.start();
+}
+// Sonidos propios: si existe el archivo se usa; si no, el sonido sintetizado de siempre
+const CLIPS = { crash: 'sonidos/descarrilar.mp3', win: 'sonidos/meta.mp3' }, clipBuf = {}, clipNow = {};
+function loadClips() {
+  for (const [k, url] of Object.entries(CLIPS)) {
+    fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null))
+      .then((b) => b && new Promise((res, rej) => ac.decodeAudioData(b, res, rej)))
+      .then((buf) => { if (buf) clipBuf[k] = buf; }).catch(() => {});
+  }
+}
+function clip(k, vol = 1) {
+  if (!ac || store.mute || !clipBuf[k]) return false;
+  try { clipNow[k]?.stop(); } catch {}
+  const s = ac.createBufferSource(), g = ac.createGain();
+  g.gain.value = vol; s.buffer = clipBuf[k]; s.connect(g); g.connect(ac.destination); s.start();
+  clipNow[k] = s;
+  return true;
 }
 const chime = () => { beep(880, 0.1, 0.1, 'triangle'); setTimeout(() => beep(1320, 0.18, 0.1, 'triangle'), 90); };
 const buzz = (ms) => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
@@ -170,7 +188,7 @@ function tick() {
   const r = step(T, car, throttle);
   ticks++;
   if (ticks === 240) lights = 0;
-  if (r === 'crash') { car.bridge = onBridge(T, car.s); noise(); buzz(60); banner('¡FUERA!', 800); }
+  if (r === 'crash') { car.bridge = onBridge(T, car.s); if (!clip('crash')) noise(); buzz(60); banner('¡FUERA!', 800); }
   const lap = Math.floor(car.s / T.L);
   if (lap > lapBefore) {
     const f = (lap * T.L - prevCar.s) / Math.max(1e-6, car.s - prevCar.s);
@@ -210,7 +228,7 @@ async function finish() {
   const lvBefore = levelInfo(store.xp).lv;
   store.xp += xp; addCoins(coins);
   save();
-  improved ? chime() : beep(520, 0.25, 0.12, 'triangle');
+  if (!clip('win')) improved ? chime() : beep(520, 0.25, 0.12, 'triangle');
 
   $('rTime').textContent = fmt(time);
   const tag = $('rTag');

@@ -1,0 +1,3 @@
+Sonidos propios del juego (opcionales). Si falta un archivo, suena el sonido sintetizado de siempre.
+- descarrilar.mp3: suena cada vez que el coche se sale de la pista.
+- meta.mp3: suena al cruzar la meta final de la carrera.
