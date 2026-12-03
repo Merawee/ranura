@@ -194,7 +194,7 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 @keyframes wob{from{transform:scale(.92)}to{transform:scale(1.05)}}
 @keyframes pop{0%{transform:scale(.3)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
 .pop{animation:pop .45s ease-out}
-#flash{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;object-fit:cover;z-index:9999;pointer-events:none;visibility:hidden}
+#flash{position:fixed;left:50%;top:50%;width:min(26vw,26vh);height:auto;aspect-ratio:1080/1241;transform:translate(-50%,-50%);object-fit:cover;z-index:9999;pointer-events:none;visibility:hidden;border-radius:10px}
 </style>
 </head>
 <body>
@@ -273,7 +273,7 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
   <div id="gBot">
     <canvas id="gPrev"></canvas>
     <div id="gName"></div>
-    <div class="row"><button class="gbtn" id="gAct" style="font-size:20px">USAR</button><button class="bbtn" id="gSpin">RULETA <span class="coin"></span> 600</button></div>
+    <div class="row"><button class="gbtn" id="gAct" style="font-size:20px">USAR</button><button class="bbtn" id="gSpin">RULETA <span class="coin"></span> 500</button></div>
   </div>
 </div>
 
@@ -359,6 +359,6 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 </div>
 
 <div id="toast"></div>
-<script type="module" src="js/main.js?v=20261203t"></script>
+<script type="module" src="js/main.js?v=20261203u"></script>
 </body>
 </html>

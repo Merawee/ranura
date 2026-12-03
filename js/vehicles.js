@@ -322,25 +322,38 @@ export function drawVehicle(ctx, veh, x, y, ang, opts = {}) {
 }
 
 // ---------- avatares (casco visto de frente) ----------
-export const AV_COLORS = ['#e63946', '#2667ff', '#ffbe0b', '#2ec4a0', '#ff7b1c', '#7b3fe4', '#ff5d8f', '#1b1b1b', '#f1f1f1', '#06d6a0', '#8d99ae', '#00b4d8'];
-export const AV_PAT = 6;
-export const AV_N = AV_COLORS.length * AV_PAT;
+export const AV_COLORS = ['#e63946', '#2667ff', '#ffbe0b', '#2ec4a0', '#ff7b1c', '#7b3fe4', '#ff5d8f', '#1b1b1b', '#f1f1f1', '#06d6a0', '#8d99ae', '#00b4d8',
+  '#a7c957', '#c77dff', '#ffd6a5', '#40916c', '#6a040f', '#f72585'];   // 12–17: añadidos el 2026-12-03
+export const AV_PAT = 6;            // dibujos originales
+export const AV_PATS = 12;          // 6 originales + 6 nuevos
+const AV_OLD = 12 * AV_PAT;         // ids 0–71: 12 colores × 6 dibujos (no cambian)
+export const AV_N = AV_OLD + 12 * (AV_PATS - AV_PAT) + (AV_COLORS.length - 12) * AV_PATS;   // 216, cabe en smallint/255
+// id <-> (color, dibujo). Los ids viejos se conservan; lo nuevo va detrás.
+export function avCol(id) { id = ((id | 0) % AV_N + AV_N) % AV_N; if (id < AV_OLD) return Math.floor(id / AV_PAT); if (id < AV_OLD + 72) return Math.floor((id - AV_OLD) / 6); return 12 + Math.floor((id - AV_OLD - 72) / AV_PATS); }
+export function avPat(id) { id = ((id | 0) % AV_N + AV_N) % AV_N; if (id < AV_OLD) return id % AV_PAT; if (id < AV_OLD + 72) return AV_PAT + (id - AV_OLD) % 6; return (id - AV_OLD - 72) % AV_PATS; }
+export function avId(col, pat) { if (col >= 12) return AV_OLD + 72 + (col - 12) * AV_PATS + pat; return pat < AV_PAT ? col * AV_PAT + pat : AV_OLD + col * 6 + (pat - AV_PAT); }
 const avCache = new Map();
 export function avatarURL(id) {
   id = ((id | 0) % AV_N + AV_N) % AV_N;
   if (avCache.has(id)) return avCache.get(id);
   const c = document.createElement('canvas'); c.width = c.height = 96;
   const x = c.getContext('2d'); x.scale(96 / 64, 96 / 64);
-  const col = AV_COLORS[Math.floor(id / AV_PAT)], pat = id % AV_PAT;
-  const alt = ['#ffffff', '#ffd23f', '#1b1b1b'][Math.floor(id / AV_PAT) % 3 === 2 ? 2 : pat % 2];
+  const ci = avCol(id), col = AV_COLORS[ci], pat = avPat(id);
+  const alt = ['#ffffff', '#ffd23f', '#1b1b1b'][ci % 3 === 2 ? 2 : pat % 2];
   x.save(); x.beginPath(); x.arc(32, 33, 28, 0, 7); x.clip();
   x.fillStyle = col; x.fillRect(0, 0, 64, 64);
-  x.fillStyle = col === '#f1f1f1' || col === '#ffbe0b' ? '#e63946' : alt;
+  x.fillStyle = ['#f1f1f1', '#ffbe0b', '#ffd6a5', '#a7c957'].includes(col) ? '#e63946' : alt;
   if (pat === 1) x.fillRect(27, 0, 10, 64);
   if (pat === 2) { x.fillRect(18, 0, 6, 64); x.fillRect(40, 0, 6, 64); }
   if (pat === 3) x.fillRect(32, 0, 32, 64);
   if (pat === 4) { x.beginPath(); x.moveTo(32, 2); x.lineTo(46, 22); x.lineTo(18, 22); x.closePath(); x.fill(); }
   if (pat === 5) for (let i = 0; i < 8; i++) for (let j = 0; j < 3; j++) if ((i + j) % 2) x.fillRect(i * 8, j * 7, 8, 7);
+  if (pat === 6) { x.beginPath(); x.moveTo(36, 2); x.lineTo(20, 24); x.lineTo(30, 24); x.lineTo(24, 40); x.lineTo(44, 18); x.lineTo(33, 18); x.closePath(); x.fill(); }
+  if (pat === 7) { x.beginPath(); for (let k = 0; k < 10; k++) { const r = k % 2 ? 4.5 : 11, a = -Math.PI / 2 + k * Math.PI / 5; x.lineTo(32 + r * Math.cos(a), 15 + r * Math.sin(a)); } x.closePath(); x.fill(); }
+  if (pat === 8) { x.beginPath(); x.moveTo(0, 10); x.lineTo(10, 0); x.lineTo(64, 54); x.lineTo(54, 64); x.closePath(); x.fill(); }
+  if (pat === 9) for (const [a, b] of [[14, 14], [32, 8], [50, 14], [8, 50], [56, 50], [32, 58], [20, 56], [44, 56]]) { x.beginPath(); x.arc(a, b, 5, 0, 7); x.fill(); }
+  if (pat === 10) { x.fillRect(0, 8, 64, 7); x.fillRect(0, 50, 64, 7); }
+  if (pat === 11) for (let i = 0; i < 5; i++) { x.beginPath(); x.moveTo(i * 14 - 4, 0); x.lineTo(i * 14 + 10, 0); x.lineTo(i * 14 + 3, 18); x.closePath(); x.fill(); }
   x.restore();
   x.fillStyle = 'rgba(0,0,0,.18)'; x.beginPath(); x.arc(32, 33, 28, 0.2, Math.PI - 0.2); x.fill();
   // visera

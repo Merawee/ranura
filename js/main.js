@@ -1,7 +1,7 @@
 import { buildTrack, worldAt, onBridge, W } from './track.js';
 import { STEP, LAPS, newCar, step, makeBot, simulateBot } from './physics.js';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js';
-import { VEH, CATS, FREE, LEGS, RARITY, drawVehicle, avatarURL, AV_COLORS, AV_PAT, wheeled } from './vehicles.js?v=20261203k';
+import { VEH, CATS, FREE, LEGS, RARITY, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, wheeled } from './vehicles.js?v=20261203m';
 import * as net from './net.js?v=20261203n';
 import { ROBOTS } from './robots.js?v=20261203q';
 import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks } from './maps.js';
@@ -22,7 +22,7 @@ if (!store.id) {
 function fixStore() {
   store.id ||= uuid();
   store.secret ||= uuid() + uuid();
-  store.avatar ??= Math.floor(Math.random() * AV_COLORS.length) * AV_PAT;
+  store.avatar ??= avId(Math.floor(Math.random() * AV_COLORS.length), 0);
   store.veh ??= 0; store.owned ||= [...FREE]; store.coins ??= 150; store.xp ??= 0; store.races ??= 0; store.mute ??= false;
   store.pb ||= {}; store.hist ||= {}; store.meds ||= [0, 0, 0]; store.cups ||= [0, 0, 0]; store.giftAt ??= 0;
   store.weeks ||= {}; store.weekWins ??= 0;   // liga semanal: semanas ya cerradas y semanas ganadas
@@ -36,7 +36,7 @@ function fixStore() {
   delete store.map; delete store.mode;
 }
 fixStore();
-const GIFT_H = 4, SPIN = 600;         // regalo cada 4 h; ruleta (sin legendarios)
+const GIFT_H = 4, SPIN = 500;         // regalo cada 4 h; ruleta (sin legendarios)
 const WPTS = [5, 3, 2, 1, 0];          // puntos de liga por puesto del día (1.º–5.º)
 const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch {} };
 // cada cambio se guarda aquí y, poco después, en la cuenta (nube)
@@ -395,9 +395,8 @@ async function settleTournaments() {
       h.final = true;
       if (r && r.rank) {
         h.rank = r.rank; h.total = r.total;
-        let c = 25;
-        if (r.rank <= 3) { store.cups[r.rank - 1]++; c = [500, 300, 200][r.rank - 1]; }
-        else if (r.rank <= Math.max(3, Math.ceil(r.total * 0.1))) c = 100;
+        let c = 0;
+        if (r.rank <= 3) { store.cups[r.rank - 1]++; c = [200, 100, 50][r.rank - 1]; }
         addCoins(c);
         done.push({ h, c });
       }
@@ -899,10 +898,10 @@ function openReg(editing = false) {
 }
 function renderAvGrid() {
   const g = $('avGrid'); g.textContent = '';
-  const col = Math.floor(regAv / AV_PAT), pat = regAv % AV_PAT;
+  const col = avCol(regAv), pat = avPat(regAv);
   const add = (id, sel) => { const b = document.createElement('button'); if (sel) b.className = 'sel'; const i = document.createElement('img'); i.className = 'av'; i.src = avatarURL(id); i.alt = ''; b.append(i); b.onclick = () => { regAv = id; renderAvGrid(); }; g.append(b); };
-  for (let c = 0; c < AV_COLORS.length; c++) add(c * AV_PAT + pat, c === col);
-  for (let p = 0; p < AV_PAT; p++) add(col * AV_PAT + p, p === pat);
+  for (let c = 0; c < AV_COLORS.length; c++) add(avId(c, pat), c === col);
+  for (let p = 0; p < AV_PATS; p++) add(avId(col, p), p === pat);
 }
 const NAME_RE = /^[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ _.\-]{3,16}$/;
 let loginAsk = null;   // nombre de una cuenta existente que se ha ofrecido abrir
