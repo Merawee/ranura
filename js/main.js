@@ -261,7 +261,7 @@ function startRace() {
   state = 'count';
   $('hLap').textContent = `VUELTA 1/${LAPS}`; $('hTime').textContent = '00.00'; $('hDelta').textContent = '';
   const h = $('hint'); h.classList.toggle('hide', store.races >= 3); h.style.opacity = 1;
-  if (!rival) pickDefaultRival();
+  if (!rival || rival.auto) { pickDefaultRival(); loadBoard(TR.id); }
   autoBot = AUTO ? makeBot(T, 0.985) : null;
   showRivalPill();
   const p = worldAt(T, 0, 0); cam.x = p.x; cam.y = p.y;
@@ -356,7 +356,7 @@ async function finish() {
   try {
     const r = improved ? await submitScore(ms) : await net.rank(me(), TR.id);
     if (r && r.rank) { $('rPlace').textContent = `Puesto ${r.rank} de ${r.total} hoy` + ($('rPlace').textContent ? ' · ' + $('rPlace').textContent : ''); h.rank = r.rank; h.total = r.total; save(); }
-    board.delete(TR.id);
+    loadBoard(TR.id);
   } catch { store.pending = true; save(); }
 }
 async function submitScore(ms) {
@@ -473,11 +473,17 @@ const ghostDur = (g) => (g.length - 1) / 30;
 
 const board = new Map();       // id -> filas online
 function cpuRival(tr) { return { name: 'Rayo (CPU)', time: Math.round(tr.bot.time * 1000), ghost: tr.bot.ghost, car: 7, avatar: 7 * AV_PAT + 4, cpu: true }; }
+// Rival por defecto: el récord absoluto del día (aunque sea tuyo), con su fantasma.
 function pickDefaultRival() {
-  const rows = board.get(TR.id) || [];
-  const lead = rows.find((r) => r.player_id !== store.id);
-  if (lead && lead.ghost) rival = { name: lead.name, time: lead.time_ms, ghost: lead.ghost, car: lead.car, avatar: lead.avatar };
-  else rival = cpuRival(TR);
+  const top = (board.get(TR.id) || [])[0], p = pb();
+  if (p && (!top || p.ms <= top.time_ms)) rival = { name: store.name, time: p.ms, ghost: p.ghost, car: store.veh, avatar: store.avatar, me: true, auto: true };
+  else if (top) {
+    rival = { name: top.name, time: top.time_ms, ghost: top.ghost || null, car: top.car | 0, avatar: top.avatar | 0, me: top.player_id === store.id, auto: true };
+    if (!top.ghost && net.online) {
+      const want = rival;
+      net.ghost(TR.id, top.player_id).then((g) => { if (g && Array.isArray(g.ghost)) { top.ghost = g.ghost; if (rival === want) want.ghost = g.ghost; } }).catch(() => {});
+    }
+  } else rival = { ...cpuRival(TR), auto: true };
 }
 async function loadLeaderGhost(id) {
   const rows = board.get(id); if (!rows || !net.online) return;
@@ -585,7 +591,7 @@ function render(alpha, dt) {
     const t = state === 'race' ? (ticks + alpha) * STEP : state === 'done' ? finishTime : 0;
     const gs = [];
     const mine = pb();
-    if (rival) gs.push({ g: rival.ghost, name: rival.name, car: rival.car, key: 'rival' });
+    if (rival && rival.ghost) gs.push({ g: rival.ghost, name: rival.name, car: rival.car, key: 'rival' });
     if (mine && !(rival && rival.ghost === mine.ghost)) gs.push({ g: mine.ghost, name: 'Tu récord', car: store.veh, key: 'pb' });
     if (state !== 'done') for (const x of gs) {
       const q = ghostAt(x.g, t) || (t > 0 ? null : { s: 0, d: x.g[0]?.[1] || 0, v: 0, dd: 0 });
@@ -772,6 +778,7 @@ async function loadBoard(id) {
     if (prev) for (const r of rows) { const o = prev.find((q) => q.player_id === r.player_id && q.time_ms === r.time_ms); if (o && o.ghost) r.ghost = o.ghost; }
     board.set(id, rows);
     if (id === TR.id && !$('home').classList.contains('hide')) renderBubbles();
+    if (id === TR.id && state === 'count' && rival && rival.auto) { pickDefaultRival(); showRivalPill(); }
     loadLeaderGhost(id);
   } catch {}
 }
