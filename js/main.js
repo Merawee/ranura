@@ -3,7 +3,7 @@ import { STEP, LAPS, newCar, step, makeBot, simulateBot } from './physics.js';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js';
 import { VEH, CATS, FREE, LEGS, RARITY, drawVehicle, avatarURL, AV_COLORS, AV_PAT, wheeled } from './vehicles.js?v=20261203k';
 import * as net from './net.js?v=20261203n';
-import { ROBOTS } from './robots.js?v=20261203p';
+import { ROBOTS } from './robots.js?v=20261203q';
 import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks } from './maps.js';
 
 const $ = (id) => document.getElementById(id);
@@ -450,6 +450,11 @@ async function settleWeeks() {
   }
 }
 
+// tiempo con milésimas, tal como está en la base de datos (time_ms)
+function fmtMs(ms) {
+  const m = Math.floor(ms / 60000), r = ms - m * 60000, sec = String(Math.floor(r / 1000)).padStart(m ? 2 : 2, '0'), mil = String(Math.round(r % 1000)).padStart(3, '0');
+  return m ? `${m}:${sec}.${mil}` : `${sec}.${mil}`;
+}
 function fmt(t) {
   if (t >= 60) { const m = Math.floor(t / 60); return `${m}:${(t - m * 60).toFixed(2).padStart(5, '0')}`; }
   return t.toFixed(2).padStart(5, '0');
@@ -811,7 +816,7 @@ function renderBubbles() {
     const im = document.createElement('img'); im.className = 'av'; im.src = avatarURL(r.avatar | 0); im.alt = '';
     const tx = document.createElement('span'); tx.className = 'tx';
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = r.name;
-    const tm = document.createElement('span'); tm.className = 'tm'; tm.textContent = fmt(r.time_ms / 1000);
+    const tm = document.createElement('span'); tm.className = 'tm'; tm.textContent = fmtMs(r.time_ms);
     tx.append(nm, tm); b.append(ps, im, tx);
     b.onclick = () => openRival(r);
     box.append(b);
