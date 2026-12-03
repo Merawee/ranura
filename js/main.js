@@ -412,12 +412,14 @@ async function settleTournaments() {
 // casco de una fila: el tuyo siempre sale del perfil (en la BD puede estar viejo o recortado)
 const avOf = (r) => (r && (r.me || (store.id && r.player_id === store.id)) ? store.avatar : r ? r.avatar | 0 : 0);
 const rowPos = (r) => r.pos || 1;   // por si responde la función vieja (solo el 1.º)
-function weekTable(rows) {
+// withLive: suma también los días aún abiertos (puntos provisionales, en e.live)
+function weekTable(rows, withLive = false) {
   const t = new Map();
   for (const r of rows) {
-    if (!r.closed || !r.player_id) continue;
-    const e = t.get(r.player_id) || { player_id: r.player_id, pts: 0, wins: 0, pos: [0, 0, 0, 0, 0], last: '' };
+    if (!r.player_id || (!r.closed && !withLive)) continue;
+    const e = t.get(r.player_id) || { player_id: r.player_id, pts: 0, live: 0, wins: 0, pos: [0, 0, 0, 0, 0], last: '' };
     const k = rowPos(r) - 1, p = WPTS[k] || 0;
+    if (!r.closed) e.live += p;
     Object.assign(e, { name: r.name, avatar: r.avatar | 0 }); e.pts += p; e.pos[k]++;
     if (k === 0) e.wins++;
     if (p > 0 && r.day > e.last) e.last = r.day;
@@ -1043,17 +1045,19 @@ async function openWeek(ws) {
   if (net.online) { try { rows = await net.week(ws); } catch {} }
   if (boardMode !== m) return;
   if (!rows) { list.innerHTML = '<div class="empty">Sin conexión: la liga semanal necesita internet.</div>'; return; }
-  // tira de los 7 días: quién ganó cada uno
+  // arriba: los 5 primeros de la semana con todos sus puntos (los de hoy, provisionales)
   const strip = $('wkStrip'); strip.textContent = '';
-  for (let i = 0; i < 7; i++) {
-    const d = addDays(ws, i), r = rows.find((q) => q.day === d && rowPos(q) === 1);
-    const c = document.createElement('div'); c.className = 'wd' + (d === day ? ' now' : '') + (d > day ? ' fut' : '');
-    const l = document.createElement('small'); l.textContent = ['D', 'L', 'M', 'X', 'J', 'V', 'S'][new Date(d + 'T12:00:00Z').getUTCDay()] + ' ' + +d.slice(8);
-    c.append(l);
-    if (r && r.player_id) {
-      const im = document.createElement('img'); im.className = 'av' + (r.closed ? '' : ' prov'); im.src = avatarURL(avOf(r)); im.alt = ''; im.title = r.name; c.append(im);
+  const top5 = weekTable(rows, true).slice(0, 5);
+  for (let i = 0; i < 5; i++) {
+    const r = top5[i];
+    const c = document.createElement('div'); c.className = 'wd' + (r && r.player_id === store.id ? ' now' : '');
+    const l = document.createElement('small'); l.textContent = i === 0 ? '👑 1.º' : `${i + 1}.º`; c.append(l);
+    if (r) {
+      const im = document.createElement('img'); im.className = 'av'; im.src = avatarURL(avOf(r)); im.alt = ''; im.title = r.name; c.append(im);
       const n = document.createElement('span'); n.textContent = r.name; c.append(n);
-    } else { const q = document.createElement('i'); q.textContent = d > day ? '' : '–'; c.append(q); }
+      const p = document.createElement('b'); p.className = 'wpts'; p.textContent = `${r.pts} pt${r.pts !== 1 ? 's' : ''}`; c.append(p);
+      if (r.live) { const h = document.createElement('small'); h.className = 'muted'; h.textContent = `+${r.live} en juego`; c.append(h); }
+    } else { const q = document.createElement('i'); q.textContent = '–'; c.append(q); }
     strip.append(c);
   }
   const tab = weekTable(rows);
