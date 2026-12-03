@@ -39,13 +39,13 @@ export const RARITY = {
 };
 export const VEH = [];
 // Los 48 primeros conservan su id (se guarda en scores.car y en el garaje de cada jugador):
-// nunca reordenar; los nuevos van siempre al final. Precios ×4 desde el 2026-12-03.
+// nunca reordenar; los nuevos van siempre al final. Precios ×4 desde el 2026-12-03 y −20 % (×0,8) desde esa misma noche.
 for (const c of CATS) DEF[c.id].forEach(([name, c1, c2, c3, price0], v) => {
   const odd = ['duck', 'bug', 'toaster', 'tub', 'ufo', 'cloud'][v];
   let trail = c.trail;
   if (c.id === 'rarezas') trail = ['wake', 'spark', 'smoke', 'bubbles', 'spark', 'rainbow'][v];
-  const price = price0 > 0 ? price0 * 4 : price0;
-  const rar = price < 0 ? 'epico' : price > 1200 ? 'raro' : 'comun';
+  const price = price0 > 0 ? Math.round(price0 * 4 * 0.8 / 10) * 10 : price0;
+  const rar = price < 0 ? 'epico' : price0 * 4 > 1200 ? 'raro' : 'comun';
   VEH.push({ id: VEH.length, name, cat: c.id, shape: c.shape === 'odd' ? odd : c.shape, v, c1, c2, c3, price, trail, rar });
 });
 CATS.push({ id: 'leyendas', name: 'Leyendas', shape: 'odd', trail: 'stars' });
@@ -100,7 +100,7 @@ const MORE = [
   ['leyendas', 'Dragón', 'dragon', 0, '#2d6a4f', '#52b788', '#ffd60a', 25000, 'legend', 'flame', '#7dff9a'],
 ];
 for (const [cat, name, shape, v, c1, c2, c3, price, rar, trail, aura] of MORE) {
-  VEH.push({ id: VEH.length, name, cat, shape, v, c1, c2, c3, price, rar, leg: rar === 'legend', aura,
+  VEH.push({ id: VEH.length, name, cat, shape, v, c1, c2, c3, price: price > 0 ? Math.round(price * 0.8 / 10) * 10 : price, rar, leg: rar === 'legend', aura,
     trail: trail || CATS.find((c) => c.id === cat).trail });
 }
 export const FREE = VEH.filter((x) => x.price === 0).map((x) => x.id);

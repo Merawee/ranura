@@ -1,7 +1,7 @@
 import { buildTrack, worldAt, onBridge, W } from './track.js';
 import { STEP, LAPS, newCar, step, makeBot, simulateBot } from './physics.js';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js';
-import { VEH, CATS, FREE, LEGS, RARITY, drawVehicle, avatarURL, AV_COLORS, AV_PAT, wheeled } from './vehicles.js';
+import { VEH, CATS, FREE, LEGS, RARITY, drawVehicle, avatarURL, AV_COLORS, AV_PAT, wheeled } from './vehicles.js?v=20261203k';
 import * as net from './net.js';
 import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks } from './maps.js';
 
@@ -780,10 +780,8 @@ function renderBubbles() {
   const rows = (board.get(TR.id) || []).map((r) => ({ ...r }));
   const p = pb();
   if (p && !rows.some((r) => r.player_id === store.id)) rows.push({ player_id: store.id, name: store.name, time_ms: p.ms, car: store.veh, avatar: store.avatar, local: true });
-  const cpu = cpuRival(TR);
-  rows.push({ player_id: 'cpu', name: cpu.name, time_ms: cpu.time, car: cpu.car, avatar: cpu.avatar, cpu: true });
   rows.sort((a, b) => a.time_ms - b.time_ms);
-  const ribs = [[TR.th3, 'MAESTRO', 'm3'], [TR.th2, 'PRO', 'm2']];
+  const ribs = [];   // sin cintas Maestro/Pro en el inicio (petición del usuario, 2026-12-03)
   let pos = 0, ri = 0;
   const addRib = (r) => { const d = document.createElement('div'); d.className = 'rib ' + r[2]; d.textContent = `${r[1]} ${fmt(r[0])}`; box.append(d); };
   for (const r of rows) {
@@ -843,7 +841,7 @@ $('bCont').onclick = () => openHome();
 $('bGift').onclick = () => {
   const g = store.giftAt - Date.now();
   if (g > 0) { toast(`Próximo regalo en ${Math.floor(g / 3600000)} h ${Math.floor(g / 60000) % 60} min`); return; }
-  const n = 40 + Math.floor(Math.random() * 17) * 5;
+  const n = 150;
   store.giftAt = Date.now() + GIFT_H * 3600 * 1000; addCoins(n); save(); updateClock();
   chime();
   message('🎁', '¡REGALO!', `<span class="coin"></span> <b>+${n}</b><br><span class="muted">Vuelve en ${GIFT_H} horas a por otro.</span>`);
