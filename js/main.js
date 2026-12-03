@@ -2,7 +2,7 @@ import { buildTrack, worldAt, onBridge, W } from './track.js';
 import { STEP, LAPS, newCar, step, makeBot, simulateBot } from './physics.js';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js';
 import { VEH, CATS, FREE, LEGS, RARITY, drawVehicle, avatarURL, AV_COLORS, AV_PAT, wheeled } from './vehicles.js?v=20261203k';
-import * as net from './net.js?v=20261203m';
+import * as net from './net.js?v=20261203n';
 import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks } from './maps.js';
 
 const $ = (id) => document.getElementById(id);
@@ -201,7 +201,7 @@ function noise(dur = 0.35, vol = 0.25) {
   s.buffer = b; s.connect(g); g.connect(ac.destination); s.start();
 }
 // Celebración al cruzar la meta final y voz al descarrilar (si no cargan, suena lo sintetizado)
-const CLIPS = { win: 'sonidos/meta.mp3?v=2', f1: 'sonidos/fuera1.mp3?v=3', f2: 'sonidos/fuera2.mp3?v=3', f3: 'sonidos/fuera3.mp3?v=4', f4: 'sonidos/fuera4.mp3?v=4' }, clipBuf = {}, clipNow = {};
+const CLIPS = { win: 'sonidos/meta.mp3?v=2', fuera: 'sonidos/fuera.mp3?v=5' }, clipBuf = {}, clipNow = {};
 function loadClips() {
   for (const [k, url] of Object.entries(CLIPS)) {
     fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null))
@@ -221,17 +221,10 @@ function clip(k, vol = 1) {
   clipNow[k] = s;
   return true;
 }
-// Frases al descarrilar: bolsa barajada, suenan las 4 antes de repetir y nunca la misma dos veces seguidas
-const VOCES = ['f1', 'f2', 'f3', 'f4'];
-let vozBag = [], vozLast = null;
+// Sonido al descarrilar: el «Fahhhh» del TikTok que pasó el usuario (2026-12-03), siempre el mismo
 function voz() {
-  if (!vozBag.length) {
-    vozBag = VOCES.slice().sort(() => Math.random() - 0.5);
-    if (vozBag[vozBag.length - 1] === vozLast) vozBag.unshift(vozBag.pop());
-  }
-  for (const k of VOCES) { try { clipNow[k]?.stop(); } catch {} try { clipEl[k]?.pause(); } catch {} }
-  vozLast = vozBag.pop();
-  clip(vozLast, 1.8);
+  try { clipNow.fuera?.stop(); } catch {} try { clipEl.fuera?.pause(); } catch {}
+  clip('fuera', 1);
 }
 const chime = () => { beep(880, 0.1, 0.1, 'triangle'); setTimeout(() => beep(1320, 0.18, 0.1, 'triangle'), 90); };
 const buzz = (ms) => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
