@@ -1,5 +1,6 @@
 // Física de un coche de ranura: acelerar manteniendo, frenar soltando,
-// derrape hacia fuera si se supera el agarre, salida si se cruza el borde.
+// el coche va siempre por el carril central; derrapa hacia fuera si se supera
+// el agarre y vuelve al carril al recuperarlo; salida si se cruza el borde.
 import { W, DS, sample } from './track.js';
 
 export const STEP = 1 / 240;
@@ -12,8 +13,8 @@ export const P = {
   ROLL: 0.03,     // rozamiento con gas
   G: 1050,        // agarre lateral (u/s²)
   SLIDE: 300,     // velocidad de derrape por exceso de agarre
-  CREEP: 26,      // deriva hacia el interior cuando se va despacio en curva
-  INNER: 24,      // centro del carril interior
+  RET: 7,        // vuelta al carril tras un derrape (1/s)
+  RETMAX: 180,   // velocidad máxima de vuelta al carril (u/s)
   CRASH_T: 1.0,   // segundos fuera de pista
 };
 
@@ -29,7 +30,7 @@ export function step(t, c, throttle) {
     c.cx += c.cvx * dt; c.cy += c.cvy * dt;
     const f = Math.pow(0.06, dt); c.cvx *= f; c.cvy *= f;
     c.crot += c.cspin * dt; c.cspin *= Math.pow(0.2, dt);
-    if (c.crash <= 0) { c.crash = 0; c.v = 0; c.d = -c.sgn * (W - 10); c.ddot = 0; c.ex = 0; }
+    if (c.crash <= 0) { c.crash = 0; c.v = 0; c.d = 0; c.ddot = 0; c.ex = 0; }
     return null;
   }
   // velocidad longitudinal
@@ -50,8 +51,10 @@ export function step(t, c, throttle) {
     c.ex = ex;
     ddot = -sgn * Math.min(P.SLIDE * ex + 20, 420);
     c.v -= c.v * 0.55 * Math.min(ex, 1.5) * dt; // el derrape come velocidad
-  } else if (Math.abs(k) > 1 / 450 && alat < 0.5 * P.G && sgn * c.d < P.INNER) {
-    ddot = sgn * P.CREEP * (1 - alat / (0.5 * P.G));
+  } else if (c.d !== 0) {
+    // con agarre, el coche vuelve a su carril (el central): nunca cambia solo
+    ddot = Math.max(-P.RETMAX, Math.min(P.RETMAX, -c.d * P.RET));
+    if (Math.abs(c.d) < 0.3) { c.d = 0; ddot = 0; }
   }
   c.ddot = ddot;
   c.d += ddot * dt;
