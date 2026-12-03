@@ -116,10 +116,8 @@ begin
   select * into v from public.players where id = p_id;
   if not found then return json_build_object('ok', false, 'error', 'noplayer'); end if;
   if not public._auth(p_id, p_secret) then return json_build_object('ok', false, 'error', 'auth'); end if;
-  -- solo el mapa del día (hora de España); 15 min de margen tras medianoche para quien iba corriendo
-  if p_track <> public.day_track((now() at time zone 'Europe/Madrid')::date)
-     and not (p_track = public.day_track((now() at time zone 'Europe/Madrid')::date - 1)
-              and (now() at time zone 'Europe/Madrid')::time < time '00:15') then
+  -- solo el mapa del día (hora de España). Desde el 2026-12-04 sin margen: el día cierra a las 00:00
+  if p_track <> public.day_track((now() at time zone 'Europe/Madrid')::date) then
     return json_build_object('ok', false, 'error', 'track');
   end if;
   if p_time < 8000 or p_time > 600000 then return json_build_object('ok', false, 'error', 'time'); end if;
@@ -136,11 +134,11 @@ end $$;
 
 -- Liga semanal (2026-12-03): el 1.º de cada día suma un punto. Devuelve el ganador de cada
 -- día de la semana que empieza en p_start (bloques de 7 días desde el 2026-12-03, en js/maps.js).
--- Un día se da por cerrado a las 00:15 del siguiente (el margen de submit_score). Solo lee.
+-- Un día se da por cerrado a las 00:00 del siguiente (desde el 2026-12-04; antes 00:15). Solo lee.
 create or replace function public.week_board(p_start date)
 returns json language sql stable security definer set search_path = public as $$
   select coalesce(json_agg(json_build_object(
-    'day', d.d, 'closed', (now() at time zone 'Europe/Madrid') >= (d.d + 1) + time '00:15',
+    'day', d.d, 'closed', (now() at time zone 'Europe/Madrid') >= (d.d + 1) + time '00:00',
     'player_id', w.player_id, 'name', coalesce(p.name, w.name), 'avatar', coalesce(p.avatar, w.avatar), 'time_ms', w.time_ms
   ) order by d.d), '[]'::json)
   from (select (p_start + i)::date as d from generate_series(0, 6) i) d
@@ -223,7 +221,7 @@ update public.scores set track = 'm2' where track = '2026-12-03-pro';
 create or replace function public.week_top(p_start date)
 returns json language sql stable security definer set search_path = public as $$
   select coalesce(json_agg(json_build_object(
-    'day', d.d, 'closed', (now() at time zone 'Europe/Madrid') >= (d.d + 1) + time '00:15', 'pos', w.pos,
+    'day', d.d, 'closed', (now() at time zone 'Europe/Madrid') >= (d.d + 1) + time '00:00', 'pos', w.pos,
     'player_id', w.player_id, 'name', coalesce(p.name, w.name), 'avatar', coalesce(p.avatar, w.avatar), 'time_ms', w.time_ms
   ) order by d.d, w.pos), '[]'::json)
   from (select (p_start + i)::date as d from generate_series(0, 6) i) d

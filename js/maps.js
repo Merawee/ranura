@@ -49,11 +49,11 @@ export function mapForDay(key) {
 // un punto; la semana se cierra a las 00:15 del día siguiente a su último día.
 export const weekStart = (key) => addDays(START, 7 * Math.floor(Math.round((dayMs(key) - dayMs(START)) / 86400000) / 7));
 export const weekEnd = (start) => addDays(start, 6);
-// ¿Ha pasado ya el margen de 15 minutos tras la medianoche que cierra el día `key`?
+// ¿Se ha cerrado ya el día `key`? (a las 00:00 del día siguiente, hora de España)
 export function dayClosed(key) {
   const t = today();
   if (t > addDays(key, 1)) return true;
-  return t === addDays(key, 1) && msToMidnight() <= (24 * 60 - 15) * 60000;
+  return t === addDays(key, 1);   // desde el 2026-12-04 el día cierra a las 00:00 (antes 00:15)
 }
 // Semanas anteriores a la actual, de la más reciente a la más antigua
 export function pastWeeks(n = 4) {
