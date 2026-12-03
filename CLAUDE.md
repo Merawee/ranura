@@ -42,6 +42,7 @@ El usuario lo pidió el 2026-12-03, para ahora y para cualquier cambio futuro.
 - Supabase: proyecto propio "ranura" (ref nphijuaqzhuhkxcqlgxx, org Mera), contraseña de la BD en `.env.local`. No mezclar con otros proyectos (instrucción del usuario). Se pausó aiddocs para liberar la plaza gratis.
 
 ## Estado (2026-12-03)
+- 2026-12-03 (noche): el usuario no oía la voz al salirse. En Chrome sí sonaba; se rehízo `fuera.mp3` más claro y fuerte (Helena, Rate 1, 0,83 s; el viejo en `backups/fuera-old.mp3`), el ruido de choque va más bajo, `clip()` usa `<audio>` si Web Audio no decodificó y hay marcas de versión (`main.js?v=…`, `?v=2` en los sonidos) para que el móvil no use la copia vieja. **Al cambiar `main.js` o un sonido, subir esas marcas.**
 - 2026-12-03 (noche): voz al descarrilar (`sonidos/fuera.mp3`, «¡Puto malo de mierda!», voz Helena de Windows, encima de un choque corto) y cuentas por nombre con progreso en la nube. Copia previa en `backups/scores-2026-12-03e.json`; `scores`/`players` intactos (9 y 6 filas).
 - 2026-12-03 (noche): liga semanal, precios ×4, regalo cada 8 h, ruleta a 1000 sin legendarios y 46 vehículos nuevos (30 legendarios), a petición del usuario. Copia previa en `backups/scores-2026-12-03d.json`. Nada de `scores`/`players` se tocó.
 - 2026-12-03 (tarde): vuelta al mapa del día, a petición del usuario (los mapas fijos se quitaron). Se borraron, a petición suya, los récords de "merawe" dejando solo el mejor de "mera…" (Merayou, m1); copia previa en `backups/scores-2026-12-03b.json`.

@@ -200,7 +200,7 @@ function noise(dur = 0.35, vol = 0.25) {
   s.buffer = b; s.connect(g); g.connect(ac.destination); s.start();
 }
 // Celebración al cruzar la meta final y voz al descarrilar (si no cargan, suena lo sintetizado)
-const CLIPS = { win: 'sonidos/meta.mp3', fuera: 'sonidos/fuera.mp3' }, clipBuf = {}, clipNow = {};
+const CLIPS = { win: 'sonidos/meta.mp3?v=2', fuera: 'sonidos/fuera.mp3?v=2' }, clipBuf = {}, clipNow = {};
 function loadClips() {
   for (const [k, url] of Object.entries(CLIPS)) {
     fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null))
@@ -208,8 +208,12 @@ function loadClips() {
       .then((buf) => { if (buf) clipBuf[k] = buf; }).catch(() => {});
   }
 }
+const clipEl = {};   // respaldo con <audio> si Web Audio no llegó a decodificar el archivo
 function clip(k, vol = 1) {
-  if (!ac || store.mute || !clipBuf[k]) return false;
+  if (store.mute) return false;
+  if (!ac || !clipBuf[k]) {
+    try { const a = clipEl[k] || (clipEl[k] = new Audio(CLIPS[k])); a.currentTime = 0; a.volume = 1; a.play().catch(() => {}); return true; } catch { return false; }
+  }
   try { clipNow[k]?.stop(); } catch {}
   const s = ac.createBufferSource(), g = ac.createGain();
   g.gain.value = vol; s.buffer = clipBuf[k]; s.connect(g); g.connect(ac.destination); s.start();
@@ -274,7 +278,7 @@ function tick() {
   const r = step(T, car, throttle);
   ticks++;
   if (ticks === 240) lights = 0;
-  if (r === 'crash') { car.bridge = onBridge(T, car.s); noise(0.25, 0.18); clip('fuera', 1.4); buzz(60); banner('¡FUERA!', 800); }
+  if (r === 'crash') { car.bridge = onBridge(T, car.s); noise(0.2, 0.08); clip('fuera', 1.8); buzz(60); banner('¡FUERA!', 800); }
   const lap = Math.floor(car.s / T.L);
   if (lap > lapBefore) {
     const f = (lap * T.L - prevCar.s) / Math.max(1e-6, car.s - prevCar.s);
