@@ -30,15 +30,82 @@ const DEF = {
   rarezas: [['Patito', '#ffd60a', '#ff8800', '#1b1b1b', 350], ['Mariquita', '#e5383b', '#161a1d', '#ffffff', 350], ['Tostadora', '#ced4da', '#6c757d', '#e09f3e', 400],
     ['Bañera', '#ffffff', '#4cc9f0', '#adb5bd', 450], ['Ovni', '#80ffdb', '#7400b8', '#c0c0c0', 500], ['Nube', '#ffffff', '#cdb4db', '#ffafcc', -1]],
 };
+// Rarezas: solo cambian el precio, el marco en el garaje y, los legendarios, un aura y su estela.
+export const RARITY = {
+  comun: { name: 'Común', col: '#9fd0ff' },
+  raro: { name: 'Raro', col: '#4cc9f0' },
+  epico: { name: 'Épico', col: '#c77dff' },
+  legend: { name: 'Legendario', col: '#ffd23f' },
+};
 export const VEH = [];
-for (const c of CATS) DEF[c.id].forEach(([name, c1, c2, c3, price], v) => {
+// Los 48 primeros conservan su id (se guarda en scores.car y en el garaje de cada jugador):
+// nunca reordenar; los nuevos van siempre al final. Precios ×4 desde el 2026-12-03.
+for (const c of CATS) DEF[c.id].forEach(([name, c1, c2, c3, price0], v) => {
   const odd = ['duck', 'bug', 'toaster', 'tub', 'ufo', 'cloud'][v];
   let trail = c.trail;
   if (c.id === 'rarezas') trail = ['wake', 'spark', 'smoke', 'bubbles', 'spark', 'rainbow'][v];
-  VEH.push({ id: VEH.length, name, cat: c.id, shape: c.shape === 'odd' ? odd : c.shape, v, c1, c2, c3, price, trail });
+  const price = price0 > 0 ? price0 * 4 : price0;
+  const rar = price < 0 ? 'epico' : price > 1200 ? 'raro' : 'comun';
+  VEH.push({ id: VEH.length, name, cat: c.id, shape: c.shape === 'odd' ? odd : c.shape, v, c1, c2, c3, price, trail, rar });
 });
+CATS.push({ id: 'leyendas', name: 'Leyendas', shape: 'odd', trail: 'stars' });
+// [categoría, nombre, forma, variante, color1, color2, color3, precio, rareza, estela, aura]
+const MORE = [
+  ['clasicos', 'Ranchera', 'car', 3, '#8d5524', '#f3e9dc', '#3e2723', 2600, 'raro'],
+  ['clasicos', 'Taxi Ámbar', 'car', 1, '#ffc300', '#1b1b1b', '#000814', 2800, 'raro'],
+  ['bolidos', 'Kart Neón', 'formula', 0, '#39ff14', '#ff00e5', '#111111', 2600, 'raro'],
+  ['bolidos', 'Flecha Plata', 'formula', 4, '#c0c7d1', '#e63946', '#1b263b', 3200, 'epico'],
+  ['todoterreno', 'Safari', 'truck', 1, '#e9c46a', '#2a9d8f', '#264653', 2600, 'raro'],
+  ['todoterreno', 'Quitanieves', 'truck', 5, '#ff7b00', '#ffffff', '#1b1b1b', 3000, 'epico'],
+  ['motos', 'Trail', 'bike', 1, '#4361ee', '#ffd60a', '#14213d', 2600, 'raro'],
+  ['motos', 'Gran Turismo', 'bike', 4, '#9d0208', '#f1faee', '#370617', 3000, 'epico'],
+  ['lanchas', 'Pesquero', 'boat', 0, '#6a994e', '#f2e8cf', '#386641', 2600, 'raro'],
+  ['lanchas', 'Hidrodeslizador', 'boat', 3, '#2ec4b6', '#ff9f1c', '#011627', 2800, 'raro'],
+  ['aviones', 'Correo Aéreo', 'plane', 0, '#d62828', '#fcbf49', '#003049', 2800, 'raro'],
+  ['aviones', 'Caza', 'plane', 5, '#495057', '#adb5bd', '#e63946', 3400, 'epico'],
+  ['naves', 'Sonda', 'ship', 0, '#ffbe0b', '#3a0ca3', '#10002b', 3000, 'raro'],
+  ['naves', 'Fragata', 'ship', 5, '#8338ec', '#3a86ff', '#0b090a', 3400, 'epico'],
+  ['rarezas', 'Sandía', 'bug', 1, '#2d6a4f', '#e63946', '#000000', 2600, 'raro'],
+  ['rarezas', 'Ovni Rosa', 'ufo', 4, '#ff85a1', '#ffc2d1', '#fb6f92', 3200, 'epico'],
+  // legendarios: se compran muy caros o se ganan con la liga semanal
+  ['clasicos', 'Cupé Dorado', 'car', 2, '#ffd700', '#fff3b0', '#b8860b', 15000, 'legend', 'stars', '#ffd700'],
+  ['clasicos', 'Clásico Cromo', 'car', 1, '#e0e6ed', '#7f8c9b', '#2c3e50', 16000, 'legend', 'rainbow', '#bde0fe'],
+  ['clasicos', 'Escarabajo Real', 'car', 5, '#6a0dad', '#ffd700', '#2b0040', 17000, 'legend', 'stars', '#c77dff'],
+  ['bolidos', 'Fórmula Sol', 'formula', 3, '#ffb703', '#fb8500', '#3d1c00', 18000, 'legend', 'flame', '#ffb703'],
+  ['bolidos', 'Sombra Turquesa', 'formula', 4, '#111111', '#00f5d4', '#000000', 19000, 'legend', 'stars', '#00f5d4'],
+  ['bolidos', 'Hiper Oro', 'formula', 5, '#ffd700', '#111111', '#b8860b', 20000, 'legend', 'stars', '#ffd700'],
+  ['todoterreno', 'Buggy Dorado', 'truck', 0, '#ffd700', '#5c4400', '#fff3b0', 15000, 'legend', 'stars', '#ffd700'],
+  ['todoterreno', 'Camión Titán', 'truck', 5, '#2b2d42', '#ffd700', '#8d99ae', 17000, 'legend', 'stars', '#ffd23f'],
+  ['todoterreno', 'Monstruo de Lava', 'truck', 4, '#3d0c02', '#ff4800', '#ffba08', 18000, 'legend', 'flame', '#ff4800'],
+  ['motos', 'Moto Áurea', 'bike', 2, '#ffd700', '#1b1b1b', '#fff3b0', 15000, 'legend', 'stars', '#ffd700'],
+  ['motos', 'Moto Relámpago', 'bike', 4, '#00b4d8', '#ffffff', '#ffd60a', 16000, 'legend', 'stars', '#4cc9f0'],
+  ['motos', 'Chopper Infernal', 'bike', 3, '#1b1b1b', '#ff4800', '#ffba08', 17000, 'legend', 'flame', '#ff4800'],
+  ['lanchas', 'Velero Arcoíris', 'boat', 2, '#ffffff', '#ff5d8f', '#4cc9f0', 15000, 'legend', 'rainbow', '#ff5d8f'],
+  ['lanchas', 'Lancha Abisal', 'boat', 3, '#03045e', '#00f5d4', '#000814', 16000, 'legend', 'bubbles', '#00f5d4'],
+  ['lanchas', 'Yate Imperial', 'boat', 5, '#ffd700', '#ffffff', '#7b5800', 20000, 'legend', 'stars', '#ffd700'],
+  ['aviones', 'Barón Escarlata', 'plane', 2, '#c1121f', '#1b1b1b', '#fdf0d5', 16000, 'legend', 'flame', '#ff4d5a'],
+  ['aviones', 'Avión Aurora', 'plane', 4, '#7209b7', '#4cc9f0', '#f72585', 17000, 'legend', 'rainbow', '#c77dff'],
+  ['aviones', 'Jet Dorado', 'plane', 5, '#ffd700', '#b8860b', '#fff3b0', 20000, 'legend', 'stars', '#ffd700'],
+  ['naves', 'Cohete Solar', 'ship', 4, '#ffba08', '#d00000', '#370617', 19000, 'legend', 'flame', '#ffba08'],
+  ['naves', 'Nave Nova', 'ship', 3, '#ffffff', '#ffd700', '#14213d', 22000, 'legend', 'stars', '#fff3b0'],
+  ['naves', 'Crucero Galáctico', 'ship', 5, '#240046', '#c77dff', '#e0aaff', 24000, 'legend', 'stars', '#c77dff'],
+  ['rarezas', 'Nube Arcoíris', 'cloud', 5, '#ffffff', '#ffc8dd', '#ff5d8f', 16000, 'legend', 'rainbow', '#ffc8dd'],
+  ['rarezas', 'Pato de Oro', 'duck', 0, '#ffd700', '#ff8800', '#1b1b1b', 18000, 'legend', 'stars', '#ffd700'],
+  ['rarezas', 'Ovni Dorado', 'ufo', 4, '#ffd700', '#fff3b0', '#b8860b', 20000, 'legend', 'stars', '#ffd700'],
+  ['leyendas', 'Bólido de Fuego', 'hotrod', 0, '#b5179e', '#ffba08', '#1b1b1b', 22000, 'legend', 'flame', '#ff7b00'],
+  ['leyendas', 'Aerodeslizador', 'hover', 0, '#e0fbfc', '#3a86ff', '#14213d', 22000, 'legend', 'stars', '#00f5d4'],
+  ['leyendas', 'Limusina Real', 'limo', 0, '#1b1b1b', '#ffd700', '#3c096c', 23000, 'legend', 'stars', '#ffd700'],
+  ['leyendas', 'Tiburón', 'shark', 0, '#5c7c99', '#dbe7f0', '#2b3d4f', 23000, 'legend', 'wake', '#4cc9f0'],
+  ['leyendas', 'Fénix', 'phoenix', 0, '#ff4800', '#ffba08', '#ffe66d', 25000, 'legend', 'flame', '#ff7b00'],
+  ['leyendas', 'Dragón', 'dragon', 0, '#2d6a4f', '#52b788', '#ffd60a', 25000, 'legend', 'flame', '#7dff9a'],
+];
+for (const [cat, name, shape, v, c1, c2, c3, price, rar, trail, aura] of MORE) {
+  VEH.push({ id: VEH.length, name, cat, shape, v, c1, c2, c3, price, rar, leg: rar === 'legend', aura,
+    trail: trail || CATS.find((c) => c.id === cat).trail });
+}
 export const FREE = VEH.filter((x) => x.price === 0).map((x) => x.id);
-export const wheeled = (veh) => ['car', 'formula', 'truck', 'bike', 'toaster'].includes(veh.shape);
+export const wheeled = (veh) => ['car', 'formula', 'truck', 'bike', 'toaster', 'hotrod', 'limo'].includes(veh.shape);
+export const LEGS = VEH.filter((x) => x.leg);
 
 function rr(ctx, x, y, w, h, r) {
   ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
@@ -162,6 +229,66 @@ const SHAPES = {
   toaster(ctx, k) { for (const [x, y] of [[-8, -7.5], [-8, 4.5], [4, -7.5], [4, 4.5]]) fillRR(ctx, x, y, 5, 3, 1, TIRE); fillRR(ctx, -11, -7, 22, 14, 4, k.c1); fillRR(ctx, -8, -4.5, 16, 3, 1.2, '#3c3f44'); fillRR(ctx, -8, 1.5, 16, 3, 1.2, '#3c3f44'); fillRR(ctx, -7, -4, 14, 2, 1, k.c3); ctx.fillStyle = SHINE; ctx.fillRect(-10, -6, 1.5, 12); },
   tub(ctx, k) { fillRR(ctx, -13, -7.5, 26, 15, 7, k.c1); fillRR(ctx, -11, -5.5, 22, 11, 5.5, k.c2); el(ctx, -4, -2, 2.4, 2, '#ffffff'); el(ctx, 2, 2, 2.8, 2.3, '#ffffff'); el(ctx, 5, -2.5, 1.6, 1.4, '#ffffff'); ctx.fillStyle = k.c3; ctx.fillRect(10, -1.2, 4, 2.4); },
   ufo(ctx, k, tm) { el(ctx, 0, 0, 12, 12, k.c3); el(ctx, 0, 0, 10, 10, k.c2); el(ctx, 0, 0, 5.5, 5.5, k.c1); el(ctx, -1.5, -1.5, 2, 2, SHINE); for (let i = 0; i < 8; i++) { const a = tm * 3 + (i * Math.PI) / 4; el(ctx, Math.cos(a) * 8, Math.sin(a) * 8, 1.2, 1.2, i % 2 ? '#ffee32' : '#ff5d8f'); } },
+  // ---- leyendas ----
+  hotrod(ctx, k) {
+    fillRR(ctx, -12, -9.5, 8, 4.5, 1.5, TIRE); fillRR(ctx, -12, 5, 8, 4.5, 1.5, TIRE);
+    fillRR(ctx, 7, -7.5, 4.5, 2.6, 1, TIRE); fillRR(ctx, 7, 4.9, 4.5, 2.6, 1, TIRE);
+    fillRR(ctx, -13, -5.5, 27, 11, 3.5, k.c1);
+    pg(ctx, k.c2, 14, 0, 8, -4.6, 3, -2.2, 5, -1, 0, 0, 5, 1, 3, 2.2, 8, 4.6);
+    fillRR(ctx, 1, -2.2, 5, 4.4, 1, '#d9dde3'); ctx.fillStyle = '#7d848f'; ctx.fillRect(2, -1.4, 3, 0.7); ctx.fillRect(2, 0.7, 3, 0.7);
+    fillRR(ctx, -10, -4.5, 8, 9, 2, GLASS); fillRR(ctx, -9, -3.5, 5.5, 7, 1.5, k.c3);
+    ctx.fillStyle = '#fff6c9'; ctx.fillRect(13, -4.5, 1.2, 2); ctx.fillRect(13, 2.5, 1.2, 2);
+  },
+  hover(ctx, k, tm) {
+    const g = 0.5 + 0.5 * Math.sin(tm * 8);
+    el(ctx, 0, 0, 14.5, 9, `rgba(0,245,212,${0.18 + 0.22 * g})`);
+    el(ctx, 0, 0, 13, 7.6, k.c3); el(ctx, 0, 0, 11.5, 6.3, k.c1);
+    pg(ctx, k.c2, 12, 0, 4, -4.4, -8, -3.4, -8, 3.4, 4, 4.4);
+    el(ctx, 3, 0, 3.6, 2.7, GLASS); el(ctx, 3.6, -0.9, 1.1, 0.8, SHINE);
+    el(ctx, -10.5, 0, 2.4, 4.6, '#20242c');
+    ctx.save(); ctx.translate(-10.5, 0); ctx.rotate(tm * 30); ctx.fillStyle = 'rgba(200,220,255,.5)'; ctx.fillRect(-0.6, -4, 1.2, 8); ctx.restore();
+  },
+  limo(ctx, k) {
+    for (const [x, y] of [[-13, -7.5], [-13, 4.5], [9, -7.5], [9, 4.5]]) fillRR(ctx, x, y, 5, 3, 1, TIRE);
+    fillRR(ctx, -16, -6.5, 32, 13, 3.5, k.c1);
+    ctx.fillStyle = k.c2; ctx.fillRect(-15, -6.5, 30, 1.2); ctx.fillRect(-15, 5.3, 30, 1.2);
+    fillRR(ctx, -10, -5, 17, 10, 2, GLASS); fillRR(ctx, -9, -4, 15, 8, 1.5, k.c3);
+    pg(ctx, k.c2, 1, -2.4, 2.5, -1, 4, -2.4, 4, 2.4, 2.5, 1, 1, 2.4);
+    ctx.fillStyle = k.c2; ctx.fillRect(15, -5, 1.2, 10);
+    ctx.fillStyle = '#fff6c9'; ctx.fillRect(14.8, -4.8, 1.2, 2.2); ctx.fillRect(14.8, 2.6, 1.2, 2.2);
+  },
+  shark(ctx, k, tm) {
+    const w = Math.sin(tm * 9) * 2.2;
+    pg(ctx, k.c1, -10, 0, -17, -6 + w, -14.5, w * 0.4, -17, 6 + w);
+    pg(ctx, k.c1, 3, -4, -3, -11, -1, -4); pg(ctx, k.c1, 3, 4, -3, 11, -1, 4);
+    el(ctx, 0, 0, 13, 5, k.c1); pg(ctx, k.c1, 10, -3.4, 16, 0, 10, 3.4);
+    el(ctx, 2, 0, 10, 2.2, k.c3);
+    pg(ctx, k.c2, -2, 0, -7, -1.6, -8, 0, -7, 1.6);
+    el(ctx, 10, -2.8, 0.9, 0.9, '#0b0b0b'); el(ctx, 10, 2.8, 0.9, 0.9, '#0b0b0b');
+  },
+  phoenix(ctx, k, tm) {
+    const f = Math.sin(tm * 6) * 0.3 + 0.7;
+    for (const s of [-1, 1]) {
+      pg(ctx, k.c2, 3, s * 2, -1, s * 16 * f, -9, s * 14 * f, -5, s * 2);
+      pg(ctx, k.c3, 1, s * 2, -2, s * 10 * f, -7, s * 9 * f, -4, s * 2);
+    }
+    pg(ctx, k.c2, -5, 0, -17, -6, -13, 0, -17, 6); pg(ctx, k.c3, -5, 0, -14, -2.5, -12, 0, -14, 2.5);
+    el(ctx, 0, 0, 7.5, 3, k.c1); el(ctx, 7, 0, 3.2, 2.5, k.c1);
+    pg(ctx, '#ffd60a', 9.6, -1.1, 13, 0, 9.6, 1.1);
+    el(ctx, 8, -1.1, 0.7, 0.7, '#1b1b1b'); el(ctx, 8, 1.1, 0.7, 0.7, '#1b1b1b');
+  },
+  dragon(ctx, k, tm) {
+    const f = Math.sin(tm * 7) * 0.35 + 0.65;
+    for (const s of [-1, 1]) {
+      pg(ctx, k.c2, 3, s * 2, -3, s * 15 * f, -7, s * 11 * f, -11, s * 12 * f, -7, s * 2);
+      ctx.strokeStyle = k.c1; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(1, s * 2); ctx.lineTo(-3, s * 15 * f); ctx.moveTo(-2, s * 2); ctx.lineTo(-7, s * 11 * f); ctx.stroke();
+    }
+    pg(ctx, k.c1, -7, -2.2, -18, 0, -7, 2.2); pg(ctx, k.c3, -16, 0, -20, -2.5, -19, 0, -20, 2.5);
+    el(ctx, -1, 0, 9, 3.6, k.c1); el(ctx, 9, 0, 4, 2.8, k.c1); pg(ctx, k.c1, 12, -1.6, 15.5, 0, 12, 1.6);
+    for (const x of [-6, -3, 0, 3]) pg(ctx, k.c3, x + 1, 0, x - 1, -1.1, x - 1, 1.1);
+    pg(ctx, k.c3, 8, -2.2, 5.5, -5, 7, -1.6); pg(ctx, k.c3, 8, 2.2, 5.5, 5, 7, 1.6);
+    el(ctx, 10.5, -1.4, 0.8, 0.8, '#ff3b30'); el(ctx, 10.5, 1.4, 0.8, 0.8, '#ff3b30');
+  },
   cloud(ctx, k) { for (const [x, y, r] of [[-6, 0, 7], [2, -3, 7], [3, 4, 6.5], [9, 0, 5.5], [-11, 2, 4.5]]) el(ctx, x + 1, y + 1.5, r, r, k.c2); for (const [x, y, r] of [[-6, 0, 7], [2, -3, 7], [3, 4, 6.5], [9, 0, 5.5], [-11, 2, 4.5]]) el(ctx, x, y, r, r, k.c1); el(ctx, 7, -1.5, 0.9, 0.9, '#333'); el(ctx, 7, 1.8, 0.9, 0.9, '#333'); el(ctx, 9, 0, 1.6, 1, k.c3); },
 };
 
@@ -170,14 +297,27 @@ export function drawVehicle(ctx, veh, x, y, ang, opts = {}) {
   const { alpha = 1, scale = 1, tm = 0, lift = 0, sil = false } = opts;
   ctx.save();
   ctx.translate(x, y); ctx.globalAlpha = alpha;
-  const flying = veh.shape === 'plane' || veh.shape === 'ship' || veh.shape === 'ufo' || veh.shape === 'cloud';
-  const sh = (flying ? 8 : 3) + lift;
+  const flying = ['plane', 'ship', 'ufo', 'cloud', 'dragon', 'phoenix'].includes(veh.shape);
+  const sh = (flying ? 8 : veh.shape === 'hover' ? 5 : 3) + lift;
   ctx.save(); ctx.translate(sh * 0.6, sh); ctx.rotate(ang); ctx.scale(scale, scale);
   ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(0, 0, 12, 6.5, 0, 0, 7); ctx.fill();
   ctx.restore();
   ctx.rotate(ang); ctx.scale(scale, scale);
+  // aura de los legendarios: un halo que late y un destello que pasa
+  if (veh.leg && !sil) {
+    const pu = 0.5 + 0.5 * Math.sin(tm * 4 + veh.id);
+    ctx.globalAlpha = alpha * (0.22 + 0.2 * pu); ctx.fillStyle = veh.aura;
+    ctx.beginPath(); ctx.ellipse(0, 0, 17 + 2 * pu, 10 + 1.5 * pu, 0, 0, 7); ctx.fill();
+    ctx.globalAlpha = alpha;
+  }
   if (sil) { ctx.filter = 'brightness(0)'; ctx.globalAlpha = alpha * 0.35; }
   (SHAPES[veh.shape] || SHAPES.car)(ctx, veh, tm);
+  if (veh.leg && !sil) {
+    const s = (tm * 0.9 + veh.id * 0.37) % 1;
+    if (s < 0.3) { const r = Math.sin((s / 0.3) * Math.PI) * 3.2, x = 9 - 18 * (s / 0.3), y = -3;
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.3, y - r * 0.3); ctx.lineTo(x + r, y); ctx.lineTo(x + r * 0.3, y + r * 0.3);
+      ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.3, y + r * 0.3); ctx.lineTo(x - r, y); ctx.lineTo(x - r * 0.3, y - r * 0.3); ctx.closePath(); ctx.fill(); }
+  }
   ctx.restore();
 }
 

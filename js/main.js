@@ -1,9 +1,9 @@
 import { buildTrack, worldAt, onBridge, W } from './track.js';
 import { STEP, LAPS, newCar, step, makeBot, simulateBot } from './physics.js';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js';
-import { VEH, CATS, FREE, drawVehicle, avatarURL, AV_COLORS, AV_PAT, wheeled } from './vehicles.js';
+import { VEH, CATS, FREE, LEGS, RARITY, drawVehicle, avatarURL, AV_COLORS, AV_PAT, wheeled } from './vehicles.js';
 import * as net from './net.js';
-import { START, today, msToMidnight, mapForDay, trackId, pastDays } from './maps.js';
+import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks } from './maps.js';
 
 const $ = (id) => document.getElementById(id);
 const cv = $('game'), ctx = cv.getContext('2d');
@@ -22,6 +22,7 @@ store.secret ||= uuid() + uuid();
 store.avatar ??= Math.floor(Math.random() * AV_COLORS.length) * AV_PAT;
 store.veh ??= 0; store.owned ||= [...FREE]; store.coins ??= 150; store.xp ??= 0; store.races ??= 0; store.mute ??= false;
 store.pb ||= {}; store.hist ||= {}; store.meds ||= [0, 0, 0]; store.cups ||= [0, 0, 0]; store.giftAt ??= 0;
+store.weeks ||= {}; store.weekWins ??= 0;   // liga semanal: semanas ya cerradas y semanas ganadas
 // historial: cada entrada lleva su día. m1 es el 3 de diciembre; los mapas fijos m2–m6
 // de la versión anterior se quedan guardados pero ya no cuentan para copas.
 if (store.hist.m1) store.hist.m1.day ||= START;
@@ -29,6 +30,7 @@ for (const [k, h] of Object.entries(store.hist)) if (!h.day) h.final = true;
 // los fantasmas de días pasados ocupan espacio: se guardan los de las últimas dos semanas
 { const keep = new Set([today(), ...pastDays(14)].map(trackId)); for (const k of Object.keys(store.pb)) if (/^(m1|d\d{8})$/.test(k) && !keep.has(k)) delete store.pb[k]; }
 delete store.map; delete store.mode;
+const GIFT_H = 8, SPIN = 1000;        // regalo cada 8 h; ruleta (sin legendarios)
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch {} };
 save();
 const myVeh = () => VEH[store.veh] || VEH[0];
@@ -279,7 +281,7 @@ async function settleTournaments() {
   if (!net.online) return;
   const done = [];
   for (const [id, h] of Object.entries(store.hist)) {
-    if (h.final || !h.day || h.day >= day) continue;
+    if (h.final || !h.day || !dayClosed(h.day)) continue;
     try {
       const r = await net.rank(me(), id);
       h.final = true;
@@ -298,7 +300,47 @@ async function settleTournaments() {
     const best = done.reduce((a, b) => (a.h.rank <= b.h.rank ? a : b));
     const total = done.reduce((a, b) => a + b.c, 0);
     const lines = done.map((d) => `${getShape(d.h.day).w.name} (${fmtDay(d.h.day)}): puesto ${d.h.rank} de ${d.h.total}`).join('<br>');
-    message(best.h.rank <= 3 ? '🏆' : '🏁', best.h.rank <= 3 ? ['¡CAMPEÓN!', '¡SEGUNDO PUESTO!', '¡TERCER PUESTO!'][best.h.rank - 1] : 'MAPA CERRADO', `${lines}<br><br><span class="coin"></span> <b>+${total}</b>`);
+    const wins = done.filter((d) => d.h.rank === 1).length;
+    const pts = wins ? `<br><span class="muted">👑 +${wins} punto${wins > 1 ? 's' : ''} en la liga semanal</span>` : '';
+    message(best.h.rank <= 3 ? '🏆' : '🏁', best.h.rank <= 3 ? ['¡CAMPEÓN!', '¡SEGUNDO PUESTO!', '¡TERCER PUESTO!'][best.h.rank - 1] : 'MAPA CERRADO', `${lines}<br><br><span class="coin"></span> <b>+${total}</b>${pts}`);
+  }
+}
+
+// ---------- liga semanal ----------
+// Tabla de una semana a partir del ganador de cada día (net.week). Solo cuentan los días
+// cerrados; empate a puntos: va delante quien llegó antes a esos puntos.
+function weekTable(rows) {
+  const t = new Map();
+  for (const r of rows) {
+    if (!r.closed || !r.player_id) continue;
+    const e = t.get(r.player_id) || { player_id: r.player_id, pts: 0, days: [] };
+    Object.assign(e, { name: r.name, avatar: r.avatar | 0, last: r.day }); e.pts++; e.days.push(r.day);
+    t.set(r.player_id, e);
+  }
+  return [...t.values()].sort((a, b) => b.pts - a.pts || (a.last < b.last ? -1 : a.last > b.last ? 1 : 0));
+}
+const fmtWeek = (ws) => { const a = fmtDay(ws), b = fmtDay(weekEnd(ws)); return a.split(' ')[1] === b.split(' ')[1] ? `${a.split(' ')[0]}–${b}` : `${a} – ${b}`; };
+let settling = false;
+async function settleAll() {
+  if (settling) return; settling = true;
+  try { await settleTournaments(); await settleWeeks(); } finally { settling = false; }
+}
+// Semanas cerradas: el 1.º gana un vehículo legendario al azar que no tenga
+async function settleWeeks() {
+  if (!net.online) return;
+  for (const ws of pastWeeks(4).reverse()) {
+    if (store.weeks[ws] || !dayClosed(weekEnd(ws))) continue;
+    let rows; try { rows = await net.week(ws); } catch { break; }
+    const tab = weekTable(rows), i = tab.findIndex((e) => e.player_id === store.id);
+    const rec = store.weeks[ws] = { pts: i >= 0 ? tab[i].pts : 0, rank: i >= 0 ? i + 1 : 0, total: tab.length };
+    if (i !== 0) { save(); continue; }
+    store.weekWins++;
+    const pool = LEGS.filter((v) => !store.owned.includes(v.id));
+    let prize;
+    if (pool.length) { const v = pool[Math.floor(Math.random() * pool.length)]; store.owned.push(v.id); rec.car = v.id; prize = `<b>${v.name}</b><br><span class="muted">Vehículo legendario · ya está en tu garaje</span>`; }
+    else { addCoins(5000); prize = `<span class="coin"></span> <b>+5000</b><br><span class="muted">Ya tenías todos los legendarios</span>`; }
+    save(); chime();
+    message('👑', '¡CAMPEÓN DE LA SEMANA!', `Semana ${fmtWeek(ws)} · ${rec.pts} punto${rec.pts > 1 ? 's' : ''}<br><br>${prize}`);
   }
 }
 
@@ -358,14 +400,14 @@ function updateTrail(key, veh, p, v, drift, on, now, dt, ghost = false) {
   if (ghost) return;
   let rate = 0;
   if (type === 'flame') rate = on ? 70 : v > 60 ? 18 : 0;
-  else if (type === 'spark') rate = v > 30 ? 28 : 0;
+  else if (type === 'spark' || type === 'stars') rate = v > 30 ? 28 : 0;
   else if (type === 'wake' || type === 'bubbles') rate = v > 30 ? 16 + (type === 'bubbles' ? 14 : 0) : 0;
   else if (type === 'smoke' || type === 'dust') rate = drift > 0.04 ? 50 : on && v < 200 ? 10 : 0;
   tr.acc += rate * dt;
   while (tr.acc >= 1) {
     tr.acc--;
     const j = (Math.random() - 0.5) * 6, nx = -Math.sin(p.ang), ny = Math.cos(p.ang);
-    tr.parts.push({ x: bx + nx * j, y: by + ny * j, vx: -Math.cos(p.ang) * 30 + (Math.random() - 0.5) * 30, vy: -Math.sin(p.ang) * 30 + (Math.random() - 0.5) * 30, t: now, c: COLORS[(Math.random() * COLORS.length) | 0] });
+    tr.parts.push({ x: bx + nx * j, y: by + ny * j, vx: -Math.cos(p.ang) * 30 + (Math.random() - 0.5) * 30, vy: -Math.sin(p.ang) * 30 + (Math.random() - 0.5) * 30, t: now, c: type === 'stars' ? (Math.random() < 0.35 ? '#ffffff' : veh.aura || '#ffd700') : COLORS[(Math.random() * COLORS.length) | 0] });
   }
   if (tr.parts.length > 200) tr.parts.splice(0, tr.parts.length - 200);
   if (wheeled(veh) && drift > 0.1) {
@@ -404,11 +446,12 @@ function drawTrail(key, veh, now) {
   const keep = [];
   for (const q of tr.parts) {
     const age = now - q.t;
-    const lifeP = type === 'flame' ? 0.28 : type === 'spark' ? 0.6 : type === 'smoke' || type === 'dust' ? 0.7 : 0.6;
+    const lifeP = type === 'flame' ? 0.28 : type === 'spark' || type === 'stars' ? 0.6 : type === 'smoke' || type === 'dust' ? 0.7 : 0.6;
     if (age > lifeP) continue;
     keep.push(q);
     const u = age / lifeP, x = q.x + q.vx * age, y = q.y + q.vy * age;
     if (type === 'flame') { ctx.fillStyle = u < 0.35 ? '#fff3a0' : u < 0.65 ? '#ffb02e' : '#ff5a1f'; ctx.globalAlpha = 1 - u; ctx.beginPath(); ctx.arc(x, y, 4.5 * (1 - u) + 1, 0, 7); ctx.fill(); }
+    else if (type === 'stars') { ctx.fillStyle = q.c; ctx.globalAlpha = 1 - u; const r = 3.4 * (1 - u) + 0.8; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.3, y - r * 0.3); ctx.lineTo(x + r, y); ctx.lineTo(x + r * 0.3, y + r * 0.3); ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.3, y + r * 0.3); ctx.lineTo(x - r, y); ctx.lineTo(x - r * 0.3, y - r * 0.3); ctx.fill(); }
     else if (type === 'spark') { ctx.fillStyle = q.c; ctx.globalAlpha = 1 - u; const r = 2.6 * (1 - u) + 0.6; ctx.fillRect(x - r, y - r, 2 * r, 2 * r); }
     else if (type === 'smoke' || type === 'dust') { ctx.fillStyle = type === 'dust' ? '#c9a16b' : '#e8e8e8'; ctx.globalAlpha = 0.55 * (1 - u); ctx.beginPath(); ctx.arc(x, y, 3 + u * 9, 0, 7); ctx.fill(); }
     else { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.1; ctx.globalAlpha = 0.85 * (1 - u); ctx.beginPath(); ctx.arc(x, y, 1.4 + u * 2.4, 0, 7); ctx.stroke(); }
@@ -555,13 +598,15 @@ window.addEventListener('keyup', (e) => { if ([' ', 'ArrowUp', 'w', 'W'].include
 let toastT = 0;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2600); }
 let msgBack = null;
+const msgQueue = [];
 function message(icon, title, html, back) {
+  if (!$('pMsg').classList.contains('hide')) { msgQueue.push([icon, title, html, back]); return; }
   $('mIcon').textContent = icon; $('mTitle').textContent = title; $('mText').innerHTML = html;
   $('mIcon').classList.remove('pop'); void $('mIcon').offsetWidth; $('mIcon').classList.add('pop');
   msgBack = back || null;
   $('pMsg').classList.remove('hide');
 }
-$('mOk').onclick = () => { $('pMsg').classList.add('hide'); if (msgBack) msgBack(); };
+$('mOk').onclick = () => { $('pMsg').classList.add('hide'); if (msgBack) msgBack(); if (msgQueue.length) message(...msgQueue.shift()); };
 
 function openHome() {
   state = 'menu';
@@ -601,14 +646,17 @@ function updateClock() {
   $('giftT').textContent = g <= 0 ? '¡Listo!' : `${Math.floor(g / 3600000)}:${String(Math.floor(g / 60000) % 60).padStart(2, '0')}`;
   $('giftDot').classList.toggle('hide', g > 0);
 }
+let settleTick = 0;
 setInterval(() => {
   if (!$('home').classList.contains('hide')) updateClock();
   // a medianoche (hora de España) llega el mapa nuevo; si se está corriendo, al volver al menú
   if (today() !== day && state === 'menu') {
     day = today(); setTrack(day); board.clear();
     if (!$('home').classList.contains('hide')) refreshHome();
-    settleTournaments(); toast('¡Mapa nuevo!');
+    settleAll(); toast('¡Mapa nuevo!');
   }
+  // a las 00:15 se cierran de verdad el día y, si toca, la semana
+  if (++settleTick % 120 === 0 && state === 'menu') settleAll();
 }, 1000);
 
 async function loadBoard(id) {
@@ -691,9 +739,9 @@ $('bGift').onclick = () => {
   const g = store.giftAt - Date.now();
   if (g > 0) { toast(`Próximo regalo en ${Math.floor(g / 3600000)} h ${Math.floor(g / 60000) % 60} min`); return; }
   const n = 40 + Math.floor(Math.random() * 17) * 5;
-  store.giftAt = Date.now() + 3 * 3600 * 1000; addCoins(n); save(); updateClock();
+  store.giftAt = Date.now() + GIFT_H * 3600 * 1000; addCoins(n); save(); updateClock();
   chime();
-  message('🎁', '¡REGALO!', `<span class="coin"></span> <b>+${n}</b><br><span class="muted">Vuelve en 3 horas a por otro.</span>`);
+  message('🎁', '¡REGALO!', `<span class="coin"></span> <b>+${n}</b><br><span class="muted">Vuelve en ${GIFT_H} horas a por otro.</span>`);
 };
 
 // ajustes
@@ -745,10 +793,18 @@ $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('bReg').
 // tabla completa
 let boardMode = null;
 $('bGlobal').onclick = () => openBoard(day);
+$('bWeek').onclick = () => openWeek(weekStart(day));
+$('bmDay').onclick = () => { if (!$('bmDay').classList.contains('sel')) openBoard(day); };
+$('bmWeek').onclick = () => { if (!$('bmWeek').classList.contains('sel')) openWeek(weekStart(day)); };
+function boardTab(week) {
+  $('bmDay').classList.toggle('sel', !week); $('bmWeek').classList.toggle('sel', week);
+  $('wkStrip').classList.toggle('hide', !week); $('wkStrip').textContent = '';
+}
 $('bBoardBack').onclick = () => openHome();
 async function openBoard(d) {
   const m = d, isToday = d === day;
   boardMode = d;
+  boardTab(false);
   renderDayChips($('bbTabs'), d, openBoard);
   $('bbName').textContent = `${getShape(d).w.name} · ${isToday ? 'hoy' : fmtDay(d)}`;
   showOnly('pBoard');
@@ -779,6 +835,60 @@ async function openBoard(d) {
   if (!offline && store.pb[id] && !rows.some((r) => r.player_id === store.id)) net.rank(me(), id).then((r) => { if (r && r.rank && boardMode === m) foot.textContent = `Tu puesto: ${r.rank} de ${r.total}`; }).catch(() => {});
 }
 
+// liga semanal: el 1.º de cada día suma un punto; el 1.º de la semana gana un legendario
+async function openWeek(ws) {
+  const m = 'w' + ws, cur = ws === weekStart(day);
+  boardMode = m;
+  boardTab(true);
+  const box = $('bbTabs'); box.textContent = '';
+  for (const w of [weekStart(day), ...pastWeeks(4)]) {
+    const b = document.createElement('button'); b.className = 'chip' + (w === ws ? ' sel' : '');
+    b.textContent = w === weekStart(day) ? 'Esta semana' : fmtWeek(w);
+    const r = store.weeks[w]; if (r && r.rank === 1) { const i = document.createElement('i'); i.textContent = '👑'; b.append(i); }
+    b.onclick = () => { if (w !== ws) openWeek(w); };
+    box.append(b);
+  }
+  $('bbName').textContent = `Liga semanal · ${fmtWeek(ws)}`;
+  showOnly('pBoard');
+  const list = $('list'), foot = $('boardFoot');
+  list.innerHTML = '<div class="empty">Cargando…</div>'; foot.textContent = '';
+  let rows = null;
+  if (net.online) { try { rows = await net.week(ws); } catch {} }
+  if (boardMode !== m) return;
+  if (!rows) { list.innerHTML = '<div class="empty">Sin conexión: la liga semanal necesita internet.</div>'; return; }
+  // tira de los 7 días: quién ganó cada uno
+  const strip = $('wkStrip'); strip.textContent = '';
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(ws, i), r = rows.find((q) => q.day === d);
+    const c = document.createElement('div'); c.className = 'wd' + (d === day ? ' now' : '') + (d > day ? ' fut' : '');
+    const l = document.createElement('small'); l.textContent = ['D', 'L', 'M', 'X', 'J', 'V', 'S'][new Date(d + 'T12:00:00Z').getUTCDay()] + ' ' + +d.slice(8);
+    c.append(l);
+    if (r && r.player_id) {
+      const im = document.createElement('img'); im.className = 'av' + (r.closed ? '' : ' prov'); im.src = avatarURL(r.avatar | 0); im.alt = ''; im.title = r.name; c.append(im);
+      const n = document.createElement('span'); n.textContent = r.name; c.append(n);
+    } else { const q = document.createElement('i'); q.textContent = d > day ? '' : '–'; c.append(q); }
+    strip.append(c);
+  }
+  const tab = weekTable(rows);
+  list.textContent = '';
+  const live = rows.find((r) => !r.closed && r.player_id);
+  if (live) { const d = document.createElement('div'); d.className = 'live'; d.textContent = `${live.day === day ? 'Hoy' : fmtDay(live.day)} va ganando ${live.name} · +1 punto en juego`; list.append(d); }
+  if (!tab.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = cur ? 'Aún no se ha cerrado ningún día de esta semana. El 1.º de cada día suma un punto.' : 'Nadie ganó ningún día esta semana.'; list.append(e); }
+  tab.forEach((r, i) => {
+    const b = document.createElement('div'); b.className = 'lr' + (r.player_id === store.id ? ' me' : '');
+    const ps = document.createElement('span'); ps.className = 'ps'; ps.textContent = i === 0 ? '👑' : i + 1;
+    const im = document.createElement('img'); im.className = 'av'; im.src = avatarURL(r.avatar); im.alt = '';
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = r.name;
+    const t = document.createElement('span'); t.className = 't'; t.textContent = `${r.pts} pt${r.pts > 1 ? 's' : ''}`;
+    b.append(ps, im, nm, t); list.append(b);
+  });
+  if (cur) {
+    const ms = Math.round((Date.parse(weekEnd(ws)) - Date.parse(day)) / 86400000) * 86400000 + msToMidnight();
+    const dd = Math.floor(ms / 86400000), hh = Math.floor(ms / 3600000) % 24;
+    foot.textContent = `Termina en ${dd ? dd + ' d ' : ''}${hh} h · el 1.º gana un vehículo legendario`;
+  } else foot.textContent = tab.length ? `Ganador: ${tab[0].name} 👑` : '';
+}
+
 // perfil
 $('bProfile').onclick = openProfile;
 $('bProBack').onclick = () => openHome();
@@ -790,6 +900,7 @@ function openProfile() {
   $('pBar').style.width = (100 * li.rest / li.need).toFixed(1) + '%';
   for (let i = 0; i < 3; i++) { $('cup' + (i + 1)).textContent = store.cups[i]; $('med' + (i + 1)).textContent = store.meds[i]; }
   $('sRaces').textContent = store.races; $('sGarage').textContent = `${store.owned.length} / ${VEH.length}`;
+  $('sWeeks').textContent = store.weekWins; $('sLegs').textContent = `${LEGS.filter((v) => store.owned.includes(v.id)).length} / ${LEGS.length}`;
   const hs = $('pHist'); hs.textContent = '';
   const ent = Object.values(store.hist).filter((h) => h.day).sort((a, b) => (a.day < b.day ? 1 : -1)).slice(0, 14);
   if (!ent.length) hs.innerHTML = '<div><span class="muted">Aún no has corrido ningún mapa del día.</span></div>';
@@ -828,10 +939,10 @@ function renderGarage() {
     for (const v of VEH.filter((q) => q.cat === c.id)) {
       const owned = store.owned.includes(v.id);
       const b = document.createElement('button');
-      b.className = 'vc' + (gSel === v.id ? ' sel' : '') + (store.veh === v.id ? ' use' : '');
+      b.className = 'vc r-' + v.rar + (gSel === v.id ? ' sel' : '') + (store.veh === v.id ? ' use' : '');
       b.append(vehThumb(v, owned));
       const n = document.createElement('span'); n.textContent = owned ? v.name : '???'; b.append(n);
-      if (!owned) { const p = document.createElement('span'); p.className = 'pr' + (v.price < 0 ? ' spin' : ''); p.innerHTML = v.price < 0 ? 'RULETA' : `${v.price} <span class="coin" style="width:12px;height:12px"></span>`; b.append(p); }
+      if (!owned) { const p = document.createElement('span'); p.className = 'pr' + (v.price < 0 ? ' spin' : ''); p.innerHTML = v.price < 0 ? 'RULETA' : `${price(v.price)} <span class="coin" style="width:12px;height:12px"></span>`; b.append(p); }
       b.onclick = () => { if (spinning) return; gSel = v.id; renderGarage(); };
       g.append(b);
     }
@@ -840,13 +951,16 @@ function renderGarage() {
   list.scrollTop = top;
   updateGarageAction();
 }
+const price = (n) => n.toLocaleString('es-ES').replace(/\u00a0/g, '.');
 function updateGarageAction() {
   const v = VEH[gSel], owned = store.owned.includes(v.id), btn = $('gAct');
-  $('gName').textContent = owned || v.price >= 0 ? `${v.name} · ${CATS.find((c) => c.id === v.cat).name}` : '??? · Solo en la ruleta';
-  btn.disabled = false;
+  $('gName').innerHTML = '';
+  const rb = document.createElement('span'); rb.className = 'rb'; rb.style.background = RARITY[v.rar].col; rb.textContent = RARITY[v.rar].name;
+  $('gName').append(owned || v.price >= 0 ? `${v.name} · ${CATS.find((c) => c.id === v.cat).name} ` : '??? · Solo en la ruleta ', rb);
+  btn.disabled = false; btn.classList.toggle('long', !owned && v.price >= 10000);
   if (owned) { btn.textContent = store.veh === v.id ? 'EN USO' : 'USAR'; btn.disabled = store.veh === v.id; }
   else if (v.price < 0) { btn.textContent = 'SOLO RULETA'; btn.disabled = true; }
-  else { btn.innerHTML = `COMPRAR ${v.price} <span class="coin"></span>`; btn.disabled = store.coins < v.price; }
+  else { btn.innerHTML = `COMPRAR ${price(v.price)} <span class="coin"></span>`; btn.disabled = store.coins < v.price; }
 }
 $('gAct').onclick = () => {
   const v = VEH[gSel];
@@ -857,10 +971,10 @@ $('gAct').onclick = () => {
 };
 $('gSpin').onclick = () => {
   if (spinning) return;
-  const pool = VEH.filter((v) => !store.owned.includes(v.id));
-  if (!pool.length) { toast('¡Ya tienes todos los vehículos!'); return; }
-  if (store.coins < 100) { toast('Necesitas 100 monedas para la ruleta'); return; }
-  addCoins(-100); spinning = true; $('gCoins').textContent = store.coins;
+  const pool = VEH.filter((v) => !v.leg && !store.owned.includes(v.id));   // los legendarios no salen en la ruleta
+  if (!pool.length) { toast('Ya tienes todo lo de la ruleta: te faltan legendarios'); return; }
+  if (store.coins < SPIN) { toast(`Necesitas ${price(SPIN)} monedas para la ruleta`); return; }
+  addCoins(-SPIN); spinning = true; $('gCoins').textContent = store.coins;
   const win = pool[Math.floor(Math.random() * pool.length)];
   let n = 0; const total = 18;
   $('gBot').classList.add('spinning');
@@ -873,7 +987,7 @@ $('gSpin').onclick = () => {
       spinning = false; $('gBot').classList.remove('spinning');
       store.owned.push(win.id); store.veh = win.id; gSel = win.id; save(); chime();
       renderGarage();
-      message('🎉', '¡NUEVO VEHÍCULO!', `<b>${win.name}</b><br><span class="muted">${CATS.find((c) => c.id === win.cat).name}</span>`);
+      message('🎉', '¡NUEVO VEHÍCULO!', `<b>${win.name}</b><br><span class="muted">${CATS.find((c) => c.id === win.cat).name} · ${RARITY[win.rar].name}</span>`);
     }
   };
   tickSpin();
@@ -888,7 +1002,7 @@ function drawPreview(t) {
   const x = w / 2 + Math.sin(t * 1.3) * Math.min(60, w * 0.15), y = h / 2 + Math.sin(t * 2.6) * 6;
   const ang = Math.cos(t * 2.6) * 0.18;
   // estela sencilla
-  const col = { wake: '#bfe8ff', contrail: '#ffffff', flame: '#ffb02e', spark: '#ff5d8f', rainbow: '#ffd60a', bubbles: '#ffffff', smoke: '#dddddd', dust: '#c9a16b' }[v.trail];
+  const col = { wake: '#bfe8ff', contrail: '#ffffff', flame: '#ffb02e', spark: '#ff5d8f', rainbow: '#ffd60a', bubbles: '#ffffff', smoke: '#dddddd', dust: '#c9a16b', stars: v.aura || '#ffd700' }[v.trail];
   for (let i = 0; i < 14; i++) { pctx.globalAlpha = (1 - i / 14) * 0.5; pctx.fillStyle = v.trail === 'rainbow' || v.trail === 'spark' ? COLORS[i % 5] : col; pctx.beginPath(); pctx.arc(x - 30 - i * 9, y + Math.sin(t * 6 + i) * 2, 5 - i * 0.25, 0, 7); pctx.fill(); }
   pctx.globalAlpha = 1;
   pctx.save(); pctx.translate(x, y); pctx.scale(2.2, 2.2);
@@ -900,5 +1014,5 @@ function drawPreview(t) {
 layout();
 { const p = worldAt(T, 0, 0); cam.x = p.x; cam.y = p.y; }
 openHome();
-flushPending().then(settleTournaments);
+flushPending().then(settleAll);
 requestAnimationFrame(frame);

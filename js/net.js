@@ -31,6 +31,10 @@ export async function rank(me, track) {
 export async function top(track, limit = 100) {
   return get(`scores?select=player_id,name,time_ms,car,avatar&track=eq.${encodeURIComponent(track)}&order=time_ms.asc,updated_at.asc&limit=${limit}`);
 }
+// Ganador de cada día de la semana que empieza en `start` (YYYY-MM-DD)
+export async function week(start) {
+  return rpc('week_board', { p_start: start });
+}
 export async function ghost(track, playerId) {
   const r = await get(`scores?select=name,time_ms,car,avatar,ghost&track=eq.${encodeURIComponent(track)}&player_id=eq.${encodeURIComponent(playerId)}`);
   return r[0] || null;

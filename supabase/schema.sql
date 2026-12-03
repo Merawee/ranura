@@ -104,6 +104,25 @@ begin
   return (select (public.player_rank(p_track, p_id)::jsonb || '{"ok":true}'::jsonb)::json);
 end $$;
 
+-- Liga semanal (2026-12-03): el 1.º de cada día suma un punto. Devuelve el ganador de cada
+-- día de la semana que empieza en p_start (bloques de 7 días desde el 2026-12-03, en js/maps.js).
+-- Un día se da por cerrado a las 00:15 del siguiente (el margen de submit_score). Solo lee.
+create or replace function public.week_board(p_start date)
+returns json language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(json_build_object(
+    'day', d.d, 'closed', (now() at time zone 'Europe/Madrid') >= (d.d + 1) + time '00:15',
+    'player_id', w.player_id, 'name', coalesce(p.name, w.name), 'avatar', coalesce(p.avatar, w.avatar), 'time_ms', w.time_ms
+  ) order by d.d), '[]'::json)
+  from (select (p_start + i)::date as d from generate_series(0, 6) i) d
+  cross join lateral (
+    select s.player_id, s.name, s.avatar, s.time_ms from public.scores s
+    where s.track = public.day_track(d.d) order by s.time_ms, s.updated_at limit 1) w
+  left join public.players p on p.id = w.player_id
+  where d.d <= (now() at time zone 'Europe/Madrid')::date
+$$;
+revoke all on function public.week_board(date) from public;
+grant execute on function public.week_board(date) to anon, authenticated;
+
 revoke all on function public.register_player(uuid, text, text, integer) from public;
 revoke all on function public.submit_score(uuid, text, text, integer, integer, integer, jsonb) from public;
 revoke all on function public.player_rank(text, uuid) from public;

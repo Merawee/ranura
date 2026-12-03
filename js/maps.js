@@ -45,6 +45,23 @@ export function mapForDay(key) {
   const from = j >= 0 && 2 * j + 2 <= FROM.length ? parseInt(FROM.slice(2 * j, 2 * j + 2), 36) : 0;
   return { id: trackId(key), day: key, seed: key, mode: 'pro', from };
 }
+// Liga semanal: bloques de 7 días desde START (jueves a miércoles). El 1.º de cada día suma
+// un punto; la semana se cierra a las 00:15 del día siguiente a su último día.
+export const weekStart = (key) => addDays(START, 7 * Math.floor(Math.round((dayMs(key) - dayMs(START)) / 86400000) / 7));
+export const weekEnd = (start) => addDays(start, 6);
+// ¿Ha pasado ya el margen de 15 minutos tras la medianoche que cierra el día `key`?
+export function dayClosed(key) {
+  const t = today();
+  if (t > addDays(key, 1)) return true;
+  return t === addDays(key, 1) && msToMidnight() <= (24 * 60 - 15) * 60000;
+}
+// Semanas anteriores a la actual, de la más reciente a la más antigua
+export function pastWeeks(n = 4) {
+  const out = []; let k = addDays(weekStart(today()), -7);
+  while (k >= START && out.length < n) { out.push(k); k = addDays(k, -7); }
+  return out;
+}
+
 // Días ya jugados antes de hoy, del más reciente al más antiguo
 export function pastDays(n = 14) {
   const out = []; let k = addDays(today(), -1);
