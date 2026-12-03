@@ -3,7 +3,7 @@ import { STEP, LAPS, newCar, step, makeBot, simulateBot } from './physics.js';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js';
 import { VEH, CATS, FREE, drawVehicle, avatarURL, AV_COLORS, AV_PAT, wheeled } from './vehicles.js';
 import * as net from './net.js';
-import { MAPS, mapById, LEGACY } from './maps.js';
+import { START, today, msToMidnight, mapForDay, trackId, pastDays } from './maps.js';
 
 const $ = (id) => document.getElementById(id);
 const cv = $('game'), ctx = cv.getContext('2d');
@@ -21,39 +21,36 @@ store.id ||= uuid();
 store.secret ||= uuid() + uuid();
 store.avatar ??= Math.floor(Math.random() * AV_COLORS.length) * AV_PAT;
 store.veh ??= 0; store.owned ||= [...FREE]; store.coins ??= 150; store.xp ??= 0; store.races ??= 0; store.mute ??= false;
-store.pb ||= {}; store.hist ||= {}; store.meds ||= [0, 0, 0]; store.giftAt ??= 0;
-// los circuitos diarios de antes pasan a mapas fijos; el resto se descarta
-for (const o of ['pb', 'hist']) for (const k of Object.keys(store[o])) {
-  if (mapById(k)) continue;
-  const to = LEGACY[k];
-  if (to && !store[o][to]) { const v = store[o][k]; if (o === 'hist') { delete v.day; delete v.mode; delete v.final; } store[o][to] = v; }
-  delete store[o][k];
-}
-if (!mapById(store.map)) store.map = store.mode === 'pro' ? 'm2' : 'm1';
-delete store.mode; delete store.cups;
+store.pb ||= {}; store.hist ||= {}; store.meds ||= [0, 0, 0]; store.cups ||= [0, 0, 0]; store.giftAt ??= 0;
+// historial: cada entrada lleva su día. m1 es el 3 de diciembre; los mapas fijos m2–m6
+// de la versión anterior se quedan guardados pero ya no cuentan para copas.
+if (store.hist.m1) store.hist.m1.day ||= START;
+for (const [k, h] of Object.entries(store.hist)) if (!h.day) h.final = true;
+// los fantasmas de días pasados ocupan espacio: se guardan los de las últimas dos semanas
+{ const keep = new Set([today(), ...pastDays(14)].map(trackId)); for (const k of Object.keys(store.pb)) if (/^(m1|d\d{8})$/.test(k) && !keep.has(k)) delete store.pb[k]; }
+delete store.map; delete store.mode;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch {} };
 save();
 const myVeh = () => VEH[store.veh] || VEH[0];
 const me = () => ({ id: store.id, secret: store.secret });
 
-// ---------- mapas ----------
+// ---------- mapa del día ----------
 const tracks = {}, shapes = {};
-// solo el trazado (para las miniaturas del menú de mapas)
-function getShape(id) {
-  const m = mapById(id);
-  if (!shapes[id]) { const t = buildTrack(m.seed, m.mode, m.from); shapes[id] = { t, w: buildWorld(t) }; }
-  return shapes[id];
+// solo el trazado y el mundo (para nombres de días pasados)
+function getShape(day) {
+  if (!shapes[day]) { const m = mapForDay(day), t = buildTrack(m.seed, m.mode, m.from); shapes[day] = { t, w: buildWorld(t) }; }
+  return shapes[day];
 }
-function getT(id) {
-  if (!tracks[id]) {
-    const { t, w } = getShape(id), bot = simulateBot(t);
-    tracks[id] = { id, idx: MAPS.findIndex((m) => m.id === id), t, w, bot, ground: new Ground(t, w), th3: bot.time * 1.05, th2: bot.time * 1.17 };
+function getT(day) {
+  if (!tracks[day]) {
+    const { t, w } = getShape(day), bot = simulateBot(t);
+    tracks[day] = { id: trackId(day), day, t, w, bot, ground: new Ground(t, w), th3: bot.time * 1.05, th2: bot.time * 1.17 };
   }
-  return tracks[id];
+  return tracks[day];
 }
-let mapId = store.map;
-let TR = getT(mapId), T = TR.t;
-const mapLabel = (tr) => `Mapa ${tr.idx + 1} · ${tr.w.name}`;
+let day = today();
+let TR = getT(day), T = TR.t;
+const fmtDay = (d) => { const [, m, dd] = d.split('-'); return `${+dd} ${['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][+m - 1]}`; };
 const medalFor = (tr, time) => (time <= tr.th3 ? 3 : time <= tr.th2 ? 2 : 1);
 const MEDAL = ['', 'Novato', 'Pro', 'Maestro'];
 
@@ -69,10 +66,9 @@ function layout() {
   TR.ground.setScale(S);
 }
 window.addEventListener('resize', layout);
-function setTrack(id) {
-  if (TR.id !== id) TR.ground.cache.clear();
-  mapId = id; store.map = id; save();
-  TR = getT(id); T = TR.t;
+function setTrack(d) {
+  if (TR.day !== d) { TR.ground.cache.clear(); delete tracks[TR.day]; }
+  TR = getT(d); T = TR.t;
   TR.ground.setScale(S);
   resetDemo();
   trails.clear(); skids.length = 0;
@@ -147,7 +143,7 @@ const pb = () => store.pb[TR.id] || null;
 function resetDemo() { demo = newCar(); demoPrev = { ...demo }; demoBot = makeBot(T, 0.93); }
 
 function showOnly(...ids) {
-  for (const id of ['home', 'hud', 'pReg', 'pRes', 'pGarage', 'pProfile', 'pBoard', 'pSet', 'pRival', 'pMsg', 'pMaps']) $(id).classList.toggle('hide', !ids.includes(id));
+  for (const id of ['home', 'hud', 'pReg', 'pRes', 'pGarage', 'pProfile', 'pBoard', 'pSet', 'pRival', 'pMsg']) $(id).classList.toggle('hide', !ids.includes(id));
 }
 
 function startRace() {
@@ -217,7 +213,7 @@ async function finish() {
   store.races++;
   if (improved) store.pb[TR.id] = { ms, ghost: ghostRec };
   const medal = medalFor(TR, time);
-  const h = store.hist[TR.id] ||= { ms, medal: 0 };
+  const h = store.hist[TR.id] ||= { day: TR.day, ms, medal: 0 };
   let coins = 5, xp = 20 + medal * 10;
   if (medal > h.medal) {
     for (let m = h.medal + 1; m <= medal; m++) { coins += [0, 10, 25, 50][m]; store.meds[m - 1]++; }
@@ -233,7 +229,7 @@ async function finish() {
   $('rTime').textContent = fmt(time);
   const tag = $('rTag');
   if (improved && old) { tag.textContent = 'NUEVO RÉCORD PERSONAL'; tag.className = 'tag ok'; }
-  else if (improved) { tag.textContent = 'PRIMER TIEMPO EN ESTE MAPA'; tag.className = 'tag ok'; }
+  else if (improved) { tag.textContent = 'PRIMER TIEMPO DEL DÍA'; tag.className = 'tag ok'; }
   else { tag.textContent = `Tu récord: ${fmt(old.ms / 1000)} (+${(time - old.ms / 1000).toFixed(2)})`; tag.className = 'tag'; }
   const sp = $('rSplits'); sp.textContent = '';
   lapTimes.forEach((l, i) => { const s = document.createElement('span'); s.textContent = `V${i + 1} ${fmt(l)}`; sp.append(s); });
@@ -253,7 +249,7 @@ async function finish() {
   if (!net.online || AUTO) return;               // el piloto automático nunca puntúa
   try {
     const r = improved ? await submitScore(ms) : await net.rank(me(), TR.id);
-    if (r && r.rank) { $('rPlace').textContent = `Puesto ${r.rank} de ${r.total}` + ($('rPlace').textContent ? ' · ' + $('rPlace').textContent : ''); h.rank = r.rank; h.total = r.total; save(); }
+    if (r && r.rank) { $('rPlace').textContent = `Puesto ${r.rank} de ${r.total} hoy` + ($('rPlace').textContent ? ' · ' + $('rPlace').textContent : ''); h.rank = r.rank; h.total = r.total; save(); }
     board.delete(TR.id);
   } catch { store.pending = true; save(); }
 }
@@ -269,7 +265,7 @@ async function submitScore(ms) {
 async function flushPending() {
   if (!net.online || !store.pending || !store.name) return;
   try {
-    for (const { id } of MAPS) {
+    for (const id of [TR.id]) {
       const p = store.pb[id];
       if (!p) continue;
       let r = await net.submit(me(), id, p.ms, store.veh, store.avatar, p.ghost);
@@ -278,14 +274,32 @@ async function flushPending() {
     store.pending = false; save();
   } catch {}
 }
-// Puesto actual en cada mapa con tiempo (para el perfil)
-async function refreshRanks() {
+// Copas de los días ya cerrados: puesto final en el mapa de ese día
+async function settleTournaments() {
   if (!net.online) return;
-  for (const { id } of MAPS) {
-    if (!store.pb[id]) continue;
-    try { const r = await net.rank(me(), id); const h = store.hist[id]; if (h && r && r.rank) { h.rank = r.rank; h.total = r.total; } } catch { break; }
+  const done = [];
+  for (const [id, h] of Object.entries(store.hist)) {
+    if (h.final || !h.day || h.day >= day) continue;
+    try {
+      const r = await net.rank(me(), id);
+      h.final = true;
+      if (r && r.rank) {
+        h.rank = r.rank; h.total = r.total;
+        let c = 25;
+        if (r.rank <= 3) { store.cups[r.rank - 1]++; c = [500, 300, 200][r.rank - 1]; }
+        else if (r.rank <= Math.max(3, Math.ceil(r.total * 0.1))) c = 100;
+        addCoins(c);
+        done.push({ h, c });
+      }
+    } catch { break; }
   }
   save();
+  if (done.length) {
+    const best = done.reduce((a, b) => (a.h.rank <= b.h.rank ? a : b));
+    const total = done.reduce((a, b) => a + b.c, 0);
+    const lines = done.map((d) => `${getShape(d.h.day).w.name} (${fmtDay(d.h.day)}): puesto ${d.h.rank} de ${d.h.total}`).join('<br>');
+    message(best.h.rank <= 3 ? '🏆' : '🏁', best.h.rank <= 3 ? ['¡CAMPEÓN!', '¡SEGUNDO PUESTO!', '¡TERCER PUESTO!'][best.h.rank - 1] : 'MAPA CERRADO', `${lines}<br><br><span class="coin"></span> <b>+${total}</b>`);
+  }
 }
 
 function fmt(t) {
@@ -557,10 +571,8 @@ function openHome() {
   refreshHome();
 }
 function refreshHome() {
-  $('tourName').textContent = `Mapa ${TR.idx + 1} de ${MAPS.length} · ${TR.w.th.name}`;
-  $('tourClock').textContent = TR.w.name;
+  $('tourName').textContent = `Mapa del día · ${TR.w.name}`;
   $('coins').textContent = store.coins;
-  renderChips($('tabs'), TR.id, (id) => { setTrack(id); refreshHome(); });
   $('meAv').src = avatarURL(store.avatar);
   const p = pb(), h = store.hist[TR.id];
   $('myInfo').textContent = p ? `Tu mejor: ${fmt(p.ms / 1000)} · ${MEDAL[h?.medal || 1]}${h?.rank ? ` · Puesto ${h.rank} de ${h.total}` : ''}` : mapFacts(T);
@@ -569,28 +581,34 @@ function refreshHome() {
   loadBoard(TR.id);
 }
 const mapFacts = (t) => `${Math.round(t.L / 10) * 10} m por vuelta · ${t.bridges.length ? t.bridges.length + (t.bridges.length > 1 ? ' puentes' : ' puente') : 'sin cruces'}`;
-// tira de mapas (inicio y tabla); el nombre sale de la semilla, así que se genera el trazado
-function renderChips(box, sel, onPick) {
+// pestañas de días en la tabla: hoy y los anteriores
+function renderDayChips(box, sel, onPick) {
   box.textContent = '';
-  for (const m of MAPS) {
-    const b = document.createElement('button'); b.className = 'chip' + (m.id === sel ? ' sel' : '');
-    const n = document.createElement('b'); n.textContent = MAPS.indexOf(m) + 1;
-    const t = document.createElement('span'); t.textContent = getShape(m.id).w.name;
-    b.append(n, t);
-    const h = store.hist[m.id];
+  for (const d of [day, ...pastDays(13)]) {
+    const b = document.createElement('button'); b.className = 'chip' + (d === sel ? ' sel' : '');
+    const t = document.createElement('span'); t.textContent = d === day ? 'Hoy' : fmtDay(d);
+    b.append(t);
+    const h = store.hist[trackId(d)];
     if (h && h.medal) { const i = document.createElement('i'); i.textContent = '★'; i.style.color = ['', '#e59a5f', '#c8d1de', '#ffc400'][h.medal]; b.append(i); }
-    b.onclick = () => { if (m.id !== sel) onPick(m.id); };
+    b.onclick = () => { if (d !== sel) onPick(d); };
     box.append(b);
-    if (m.id === sel) requestAnimationFrame(() => { box.scrollLeft = Math.max(0, b.offsetLeft - (box.clientWidth - b.offsetWidth) / 2); });
   }
 }
 function updateClock() {
+  const s = Math.floor(msToMidnight() / 1000);
+  $('tourClock').textContent = `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
   const g = store.giftAt - Date.now();
   $('giftT').textContent = g <= 0 ? '¡Listo!' : `${Math.floor(g / 3600000)}:${String(Math.floor(g / 60000) % 60).padStart(2, '0')}`;
   $('giftDot').classList.toggle('hide', g > 0);
 }
 setInterval(() => {
   if (!$('home').classList.contains('hide')) updateClock();
+  // a medianoche (hora de España) llega el mapa nuevo; si se está corriendo, al volver al menú
+  if (today() !== day && state === 'menu') {
+    day = today(); setTrack(day); board.clear();
+    if (!$('home').classList.contains('hide')) refreshHome();
+    settleTournaments(); toast('¡Mapa nuevo!');
+  }
 }, 1000);
 
 async function loadBoard(id) {
@@ -631,7 +649,7 @@ function renderBubbles() {
   }
   while (ri < ribs.length) addRib(ribs[ri++]);
   const n = (board.get(TR.id) || []).length;
-  if (!n && net.online) { const d = document.createElement('div'); d.className = 'muted'; d.style.cssText = 'font-size:13px;text-shadow:0 1px 3px #000'; d.textContent = 'Nadie ha corrido aún este mapa. ¡Estrénalo!'; box.append(d); }
+  if (!n && net.online) { const d = document.createElement('div'); d.className = 'muted'; d.style.cssText = 'font-size:13px;text-shadow:0 1px 3px #000'; d.textContent = 'Nadie ha corrido aún el mapa de hoy. ¡Estrénalo!'; box.append(d); }
 }
 
 let rvRow = null;
@@ -662,52 +680,6 @@ $('rvWatch').onclick = async () => {
   } catch { toast('No se pudo cargar la repetición'); }
 };
 
-// menú de mapas
-$('bMaps').onclick = openMaps;
-$('tourBtn').onclick = openMaps;
-$('bMapsBack').onclick = () => openHome();
-const recs = {};                 // id -> mejor fila de la clasificación (null si no hay)
-function openMaps() {
-  showOnly('pMaps');
-  const g = $('mGrid'); g.textContent = '';
-  MAPS.forEach((m, i) => {
-    const { t, w } = getShape(m.id), h = store.hist[m.id], p = store.pb[m.id];
-    const b = document.createElement('button'); b.className = 'mc' + (m.id === TR.id ? ' sel' : '');
-    const c = document.createElement('canvas'); c.width = 240; c.height = 240; drawThumb(c, t, w);
-    const n = document.createElement('div'); n.className = 'mn'; n.textContent = `${i + 1}. ${w.name}`;
-    const f = document.createElement('div'); f.className = 'ms'; f.textContent = `${w.th.name} · ${mapFacts(t)}`;
-    const mine = document.createElement('div'); mine.className = 'mb';
-    if (p) { const md = document.createElement('span'); md.className = 'mico m' + (h?.medal || 1); md.textContent = '★'; mine.append(md, `Tu mejor ${fmt(p.ms / 1000)}${h?.rank ? ` · ${h.rank}.º` : ''}`); }
-    else mine.append('Sin tiempo aún');
-    const rc = document.createElement('div'); rc.className = 'ms';
-    const showRec = () => { const r = recs[m.id]; rc.textContent = r === undefined ? (net.online ? 'Récord: …' : '') : r ? `🏆 ${r.name} ${fmt(r.time_ms / 1000)}` : '🏆 Récord libre'; };
-    showRec();
-    if (recs[m.id] === undefined && net.online) net.top(m.id, 1).then((rows) => { recs[m.id] = rows[0] || null; showRec(); }).catch(() => {});
-    b.append(c, n, f, mine, rc);
-    b.onclick = () => { setTrack(m.id); openHome(); };
-    g.append(b);
-  });
-}
-function drawThumb(c, t, w) {
-  const x = c.getContext('2d'), th = w.th, size = c.width;
-  const bw = t.box.x1 - t.box.x0, bh = t.box.y1 - t.box.y0, k = (size - 40) / Math.max(bw, bh);
-  const ox = size / 2 - (t.box.x0 + bw / 2) * k, oy = size / 2 - (t.box.y0 + bh / 2) * k;
-  const at = (i) => t.pts[((i % t.n) + t.n) % t.n];
-  const line = (a, b, close) => { x.beginPath(); for (let i = a; i <= b; i++) { const p = at(i); i === a ? x.moveTo(p.x * k + ox, p.y * k + oy) : x.lineTo(p.x * k + ox, p.y * k + oy); } if (close) x.closePath(); };
-  const road = (a, b, close) => { line(a, b, close); x.strokeStyle = '#fff'; x.lineWidth = 10; x.stroke(); x.strokeStyle = '#3a3f4b'; x.lineWidth = 7; x.stroke(); };
-  x.fillStyle = th.water; x.fillRect(0, 0, size, size);
-  x.lineJoin = 'round'; x.lineCap = 'round';
-  line(0, t.n - 1, true); x.strokeStyle = th.cliff; x.lineWidth = 34; x.stroke();
-  x.strokeStyle = th.land; x.lineWidth = 30; x.stroke();
-  road(0, t.n - 1, true);
-  // puentes: el tramo de arriba se repinta encima con sombra
-  for (const b of t.bridges) {
-    line(b.a, b.b); x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 14; x.stroke();
-    road(b.a, b.b);
-  }
-  const s0 = t.pts[0]; x.fillStyle = '#ffd23f'; x.strokeStyle = '#0d1b33'; x.lineWidth = 2;
-  x.beginPath(); x.arc(s0.x * k + ox, s0.y * k + oy, 7, 0, 7); x.fill(); x.stroke();
-}
 $('bRace').onclick = () => startRace();
 $('hBack').onclick = () => exitToMenu();
 $('hRestart').onclick = () => { if (state === 'watch') { watchT = -0.6; trails.clear(); } else startRace(); };
@@ -772,16 +744,17 @@ $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('bReg').
 
 // tabla completa
 let boardMode = null;
-$('bGlobal').onclick = () => openBoard(mapId);
+$('bGlobal').onclick = () => openBoard(day);
 $('bBoardBack').onclick = () => openHome();
-async function openBoard(m) {
-  boardMode = m;
-  renderChips($('bbTabs'), m, openBoard);
-  $('bbName').textContent = getShape(m).w.name;
+async function openBoard(d) {
+  const m = d, isToday = d === day;
+  boardMode = d;
+  renderDayChips($('bbTabs'), d, openBoard);
+  $('bbName').textContent = `${getShape(d).w.name} · ${isToday ? 'hoy' : fmtDay(d)}`;
   showOnly('pBoard');
   const list = $('list'), foot = $('boardFoot');
   list.innerHTML = '<div class="empty">Cargando…</div>'; foot.textContent = '';
-  const id = m;
+  const id = trackId(d);
   let rows = [], offline = !net.online;
   if (net.online) { try { rows = await net.top(id, 100); } catch { offline = true; } }
   if (boardMode !== m) return;
@@ -791,7 +764,7 @@ async function openBoard(m) {
     foot.textContent = 'Sin conexión: solo se ven tus tiempos.';
   }
   list.textContent = '';
-  if (!rows.length) list.innerHTML = '<div class="empty">Nadie ha corrido aún este circuito. ¡Estrénalo!</div>';
+  if (!rows.length) list.innerHTML = '<div class="empty">' + (isToday ? 'Nadie ha corrido aún el mapa de hoy. ¡Estrénalo!' : 'Nadie corrió este día.') + '</div>';
   rows.forEach((r, i) => {
     const b = document.createElement('button'); b.className = 'lr' + (r.player_id === store.id ? ' me' : '');
     const ps = document.createElement('span'); ps.className = 'ps'; ps.textContent = i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1;
@@ -799,10 +772,10 @@ async function openBoard(m) {
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = r.name;
     const t = document.createElement('span'); t.className = 't'; t.textContent = fmt(r.time_ms / 1000);
     b.append(ps, im, nm, t);
-    b.onclick = () => { if (m !== mapId) setTrack(m); showOnly('home'); refreshHome(); openRival(r); };
+    if (isToday) b.onclick = () => { showOnly('home'); refreshHome(); openRival(r); };
     list.append(b);
   });
-  if (!offline && rows.length) foot.textContent = `${rows.length >= 100 ? 'Top 100' : rows.length + ' piloto' + (rows.length > 1 ? 's' : '')} · récords de siempre`;
+  if (!offline && rows.length) foot.textContent = `${rows.length >= 100 ? 'Top 100' : rows.length + ' piloto' + (rows.length > 1 ? 's' : '')} · ${isToday ? 'en juego hasta las 00:00' : 'resultado final'}`;
   if (!offline && store.pb[id] && !rows.some((r) => r.player_id === store.id)) net.rank(me(), id).then((r) => { if (r && r.rank && boardMode === m) foot.textContent = `Tu puesto: ${r.rank} de ${r.total}`; }).catch(() => {});
 }
 
@@ -815,22 +788,17 @@ function openProfile() {
   const li = levelInfo(store.xp);
   $('pLevel').textContent = `Nivel ${li.lv} · ${li.rest} / ${li.need} XP · ${store.xp} XP en total`;
   $('pBar').style.width = (100 * li.rest / li.need).toFixed(1) + '%';
-  const cups = () => { for (let i = 0; i < 3; i++) $('cup' + (i + 1)).textContent = MAPS.filter((m) => store.pb[m.id] && store.hist[m.id]?.rank === i + 1).length; };
-  for (let i = 0; i < 3; i++) $('med' + (i + 1)).textContent = store.meds[i];
+  for (let i = 0; i < 3; i++) { $('cup' + (i + 1)).textContent = store.cups[i]; $('med' + (i + 1)).textContent = store.meds[i]; }
   $('sRaces').textContent = store.races; $('sGarage').textContent = `${store.owned.length} / ${VEH.length}`;
-  const hist = () => {
-    const hs = $('pHist'); hs.textContent = '';
-    MAPS.forEach((m, i) => {
-      const h = store.hist[m.id], p = store.pb[m.id];
-      const d = document.createElement('div');
-      const a = document.createElement('span'); a.textContent = `${i + 1}. ${getShape(m.id).w.name}`;
-      const b = document.createElement('span'); b.textContent = p ? `${fmt(p.ms / 1000)} · ${MEDAL[h?.medal || 1]}${h?.rank ? ` · ${h.rank}.º de ${h.total}` : ''}` : '—';
-      d.append(a, b); hs.append(d);
-    });
-    cups();
-  };
-  hist();
-  refreshRanks().then(() => { if (!$('pProfile').classList.contains('hide')) hist(); });
+  const hs = $('pHist'); hs.textContent = '';
+  const ent = Object.values(store.hist).filter((h) => h.day).sort((a, b) => (a.day < b.day ? 1 : -1)).slice(0, 14);
+  if (!ent.length) hs.innerHTML = '<div><span class="muted">Aún no has corrido ningún mapa del día.</span></div>';
+  for (const h of ent) {
+    const d = document.createElement('div');
+    const a = document.createElement('span'); a.textContent = `${h.day === day ? 'Hoy' : fmtDay(h.day)} · ${getShape(h.day).w.name}`;
+    const b = document.createElement('span'); b.textContent = `${fmt(h.ms / 1000)} · ${MEDAL[h.medal] || ''}${h.rank ? ` · ${h.rank}.º de ${h.total}` : ''}`;
+    d.append(a, b); hs.append(d);
+  }
   showOnly('pProfile');
 }
 
@@ -932,5 +900,5 @@ function drawPreview(t) {
 layout();
 { const p = worldAt(T, 0, 0); cam.x = p.x; cam.y = p.y; }
 openHome();
-flushPending();
+flushPending().then(settleTournaments);
 requestAnimationFrame(frame);

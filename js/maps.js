@@ -1,15 +1,53 @@
-// Mapas fijos. Cada uno tiene su clasificación para siempre (scores.track = id).
-// seed + mode generan siempre el mismo circuito y el mismo tema; `from` es el
-// intento de generación que funcionó (solo acelera, no cambia el resultado).
-// No cambiar seed/mode/from de un mapa publicado: invalidaría sus récords y fantasmas.
-export const MAPS = [
-  { id: 'm1', seed: '2026-12-03', mode: 'sprint', from: 69 },  // Cumbre Helada (nieve, ocho)
-  { id: 'm2', seed: '2026-12-03', mode: 'pro', from: 0 },      // Cañón Rojo (desierto)
-  { id: 'm3', seed: 'mapa-20', mode: 'pro', from: 1 },         // Arboleda Ocre (otoño)
-  { id: 'm4', seed: 'mapa-3', mode: 'pro', from: 97 },         // Pinar del Lago (bosque)
-  { id: 'm5', seed: 'mapa-11', mode: 'pro', from: 0 },         // Isla Coral (trópico)
-  { id: 'm6', seed: 'mapa-10', mode: 'pro', from: 30 },        // Cráter Ígneo (volcán)
+// Mapa del día: uno distinto cada día, que cambia a las 00:00 hora de España.
+// Cada día tiene su clasificación (scores.track = id del día) y se guarda para siempre.
+// No cambiar nada de un día ya jugado: invalidaría sus récords y fantasmas.
+export const TZ = 'Europe/Madrid';
+export const START = '2026-12-03';
+// Primeros días: el 3 de diciembre es el mapa que todos probaron (id m1, con sus récords);
+// los siguientes reutilizan los trazados que se crearon después (con id nuevo, tabla vacía).
+const FIRST = [
+  { seed: '2026-12-03', mode: 'sprint', from: 69 },  // Cumbre Helada (nieve)
+  { seed: '2026-12-03', mode: 'pro', from: 0 },      // Cañón Rojo (desierto)
+  { seed: 'mapa-20', mode: 'pro', from: 1 },         // Arboleda Ocre (otoño)
+  { seed: 'mapa-3', mode: 'pro', from: 97 },         // Pinar del Lago (bosque)
+  { seed: 'mapa-11', mode: 'pro', from: 0 },         // Isla Coral (trópico)
+  { seed: 'mapa-10', mode: 'pro', from: 30 },        // Cráter Ígneo (volcán)
 ];
-export const mapById = (id) => MAPS.find((m) => m.id === id);
-// Antiguos ids diarios que pasan a ser mapas fijos
-export const LEGACY = { '2026-12-03-sprint': 'm1', '2026-12-03-pro': 'm2' };
+// Después: semilla = fecha, tamaño Pro. FROM guarda (2 cifras en base 36 por día, desde
+// el 2026-12-09) el intento de generación que funciona, para generar al instante.
+// Más allá de la tabla se busca en el momento (tarda algo más, el resultado es el mismo).
+const FROM0 = '2026-12-09';
+const FROM = '00040402001500000n0g000604000219010008021p000000020k00020300060a2k02003800010f06040403020002030n011g010302000102056z51020p2d03042i0802190i0c080102036z01000000011o0000010i042m1q00080202013v0f0504070000023f03000a040004050r00001j01000m4m05030602030k0n0k010b0f001c00010j00000102025v02030000010a0000000903021v002706040007000109080101010414002f07060n0100701o000o0w0808030g0g0800041v050606163i480m0009384z0201000c0d035r000400000100012z03011q0h052q0h0q060d090000030801000g01066y0o0c010505060g0o5e020d5c05010403000306010h060000020g000008000017030705030200010a042x01050a010a05000u04010400030400321n000g0101040000000002051b07040000000z01020e06070000020i070e0l02106z0001050404011j1q0a00040c040k09020g040n0b000l0c0c0103011t010g0a070000096i084q0100230g020k2p025300040p0202217304010109000j01';
+
+const dayMs = (key) => Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10));
+const keyOf = (ms) => new Date(ms).toISOString().slice(0, 10);
+export const addDays = (key, n) => keyOf(dayMs(key) + n * 86400000);
+
+// Fecha de hoy en España (YYYY-MM-DD). ?day=YYYY-MM-DD la fuerza (pruebas).
+const dbg = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('day') : null;
+const fmtDay = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+export function today() {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dbg || '') && dbg >= START) return dbg;
+  return fmtDay.format(new Date());
+}
+// Milisegundos hasta la próxima medianoche de España
+const fmtTime = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+export function msToMidnight() {
+  const [h, m, s] = fmtTime.format(new Date()).split(':').map(Number);
+  return Math.max(0, (86400 - (h * 3600 + m * 60 + s)) * 1000);
+}
+
+export const trackId = (key) => (key === START ? 'm1' : 'd' + key.replace(/-/g, ''));
+export function mapForDay(key) {
+  const i = Math.round((dayMs(key) - dayMs(START)) / 86400000);
+  if (i >= 0 && i < FIRST.length) return { id: trackId(key), day: key, ...FIRST[i] };
+  const j = Math.round((dayMs(key) - dayMs(FROM0)) / 86400000);
+  const from = j >= 0 && 2 * j + 2 <= FROM.length ? parseInt(FROM.slice(2 * j, 2 * j + 2), 36) : 0;
+  return { id: trackId(key), day: key, seed: key, mode: 'pro', from };
+}
+// Días ya jugados antes de hoy, del más reciente al más antiguo
+export function pastDays(n = 14) {
+  const out = []; let k = addDays(today(), -1);
+  while (k >= START && out.length < n) { out.push(k); k = addDays(k, -1); }
+  return out;
+}

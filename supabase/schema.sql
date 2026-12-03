@@ -1,4 +1,4 @@
--- Ranura: jugadores y récords por mapa (para siempre). Ejecutar una vez en el proyecto Supabase.
+-- Ranura: jugadores y récords del mapa de cada día (se guardan para siempre). Ejecutar una vez en el proyecto Supabase.
 create extension if not exists pgcrypto with schema extensions;
 
 create table if not exists public.players (
@@ -73,6 +73,11 @@ returns json language sql stable security definer set search_path = public as $$
   end
 $$;
 
+-- Id de la clasificación de cada día (igual que trackId en js/maps.js)
+create or replace function public.day_track(d date) returns text language sql immutable as $$
+  select case when d = date '2026-12-03' then 'm1' else 'd' || to_char(d, 'YYYYMMDD') end
+$$;
+
 -- Guarda el tiempo solo si mejora el récord del jugador en ese circuito
 create or replace function public.submit_score(p_id uuid, p_secret text, p_track text, p_time integer, p_car integer, p_avatar integer, p_ghost jsonb)
 returns json language plpgsql security definer set search_path = public, extensions as $$
@@ -81,8 +86,12 @@ begin
   select * into v from public.players where id = p_id;
   if not found then return json_build_object('ok', false, 'error', 'noplayer'); end if;
   if v.secret_hash <> public._hash(p_secret) then return json_build_object('ok', false, 'error', 'auth'); end if;
-  -- mapas fijos m1..m99: la clasificación es para siempre
-  if p_track !~ '^m[1-9][0-9]?$' then return json_build_object('ok', false, 'error', 'track'); end if;
+  -- solo el mapa del día (hora de España); 15 min de margen tras medianoche para quien iba corriendo
+  if p_track <> public.day_track((now() at time zone 'Europe/Madrid')::date)
+     and not (p_track = public.day_track((now() at time zone 'Europe/Madrid')::date - 1)
+              and (now() at time zone 'Europe/Madrid')::time < time '00:15') then
+    return json_build_object('ok', false, 'error', 'track');
+  end if;
   if p_time < 8000 or p_time > 600000 then return json_build_object('ok', false, 'error', 'time'); end if;
   if p_ghost is null or jsonb_typeof(p_ghost) <> 'array' or length(p_ghost::text) > 90000 then
     return json_build_object('ok', false, 'error', 'ghost');
