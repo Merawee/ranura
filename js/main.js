@@ -1,7 +1,7 @@
 import { buildTrack, worldAt, onBridge, W } from './track.js';
 import { STEP, LAPS, newCar, step, makeBot, simulateBot } from './physics.js';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js';
-import { VEH, CATS, FREE, LEGS, RARITY, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, wheeled } from './vehicles.js?v=20261204a';
+import { VEH, CATS, FREE, LEGS, RARITY, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, CUST_COLORS, CUST_EXTRAS, customVeh, wheeled } from './vehicles.js?v=20261204b';
 import * as net from './net.js?v=20261203n';
 import { ROBOTS } from './robots.js?v=20261203q';
 import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks } from './maps.js?v=20261204b';
@@ -22,6 +22,7 @@ if (!store.id) {
 function fixStore() {
   store.id ||= uuid();
   store.secret ||= uuid() + uuid();
+  store.cust ||= {};   // personalización de cada vehículo
   store.avatar ??= avId(Math.floor(Math.random() * AV_COLORS.length), 0);
   store.veh ??= 0; store.owned ||= [...FREE]; store.coins ??= 150; store.xp ??= 0; store.races ??= 0; store.mute ??= false;
   store.pb ||= {}; store.hist ||= {}; store.meds ||= [0, 0, 0]; store.cups ||= [0, 0, 0]; store.giftAt ??= 0;
@@ -43,13 +44,14 @@ const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(store))
 let pushT = 0, pushing = false, changeN = 0;
 const save = () => { store.at = Date.now(); store.dirty = true; changeN++; saveLocal(); schedulePush(); };
 saveLocal();
-const myVeh = () => VEH[store.veh] || VEH[0];
+const myVeh = () => customVeh(VEH[store.veh] || VEH[0], store.cust[store.veh]);
+const ownVeh = (v) => (store.owned.includes(v.id) ? customVeh(v, store.cust[v.id]) : v);
 const me = () => ({ id: store.id, secret: store.secret });
 
 // ---------- cuenta en la nube ----------
 // Se entra con solo el nombre (decisión del usuario). El progreso viaja en saves.data con un
 // número de revisión: si otro dispositivo guardó antes, se mezclan las dos copias.
-const SYNC = ['name', 'avatar', 'veh', 'owned', 'coins', 'xp', 'races', 'pb', 'hist', 'meds', 'cups', 'giftAt', 'weeks', 'weekWins', 'at'];
+const SYNC = ['name', 'avatar', 'veh', 'owned', 'coins', 'xp', 'races', 'pb', 'hist', 'meds', 'cups', 'giftAt', 'weeks', 'weekWins', 'cust', 'at'];
 function snapshot() {
   const d = {};
   for (const k of SYNC) if (store[k] !== undefined) d[k] = store[k];
@@ -62,7 +64,7 @@ function snapshot() {
 // monedas, vehículo en uso, nombre y casco vienen de la copia tocada más recientemente.
 function mergeSave(a, b) {
   const n = (b.at || 0) > (a.at || 0) ? b : a, m = { ...a };
-  for (const k of ['name', 'avatar', 'veh', 'coins']) if (n[k] !== undefined) m[k] = n[k];
+  for (const k of ['name', 'avatar', 'veh', 'coins', 'cust']) if (n[k] !== undefined) m[k] = n[k];
   m.owned = [...new Set([...(a.owned || []), ...(b.owned || [])])];
   for (const k of ['xp', 'races', 'weekWins', 'giftAt', 'at']) m[k] = Math.max(a[k] || 0, b[k] || 0);
   for (const k of ['meds', 'cups']) m[k] = [0, 1, 2].map((i) => Math.max((a[k] || [])[i] || 0, (b[k] || [])[i] || 0));
@@ -1117,7 +1119,7 @@ function openGarage() {
 function vehThumb(v, owned) {
   const k = document.createElement('canvas'); k.width = 120; k.height = 78;
   const x = k.getContext('2d'); x.translate(60, 40); x.scale(2.2, 2.2);
-  drawVehicle(x, v, 0, 0, -Math.PI / 2 + 0.6, { sil: !owned });
+  drawVehicle(x, ownVeh(v), 0, 0, -Math.PI / 2 + 0.6);   // todos a la vista (antes sombra: Safari no la pintaba)
   return k;
 }
 function renderGarage() {
@@ -1133,7 +1135,7 @@ function renderGarage() {
       const b = document.createElement('button');
       b.className = 'vc r-' + v.rar + (gSel === v.id ? ' sel' : '') + (store.veh === v.id ? ' use' : '');
       b.append(vehThumb(v, owned));
-      const n = document.createElement('span'); n.textContent = owned ? v.name : '???'; b.append(n);
+      const n = document.createElement('span'); n.textContent = v.name; b.append(n);
       if (!owned) { const p = document.createElement('span'); p.className = 'pr' + (v.price < 0 ? ' spin' : ''); p.innerHTML = v.price < 0 ? 'RULETA' : `${price(v.price)} <span class="coin" style="width:12px;height:12px"></span>`; b.append(p); }
       b.onclick = () => { if (spinning) return; gSel = v.id; renderGarage(); };
       g.append(b);
@@ -1148,11 +1150,35 @@ function updateGarageAction() {
   const v = VEH[gSel], owned = store.owned.includes(v.id), btn = $('gAct');
   $('gName').innerHTML = '';
   const rb = document.createElement('span'); rb.className = 'rb'; rb.style.background = RARITY[v.rar].col; rb.textContent = RARITY[v.rar].name;
-  $('gName').append(owned || v.price >= 0 ? `${v.name} · ${CATS.find((c) => c.id === v.cat).name} ` : '??? · Solo en la ruleta ', rb);
+  $('gName').append(v.price >= 0 || owned ? `${v.name} · ${CATS.find((c) => c.id === v.cat).name} ` : `${v.name} · Solo en la ruleta `, rb);
   btn.disabled = false; btn.classList.toggle('long', !owned && v.price >= 10000);
+  $('gCustB').classList.toggle('hide', !owned);
   if (owned) { btn.textContent = store.veh === v.id ? 'EN USO' : 'USAR'; btn.disabled = store.veh === v.id; }
   else if (v.price < 0) { btn.textContent = 'SOLO RULETA'; btn.disabled = true; }
   else { btn.innerHTML = `COMPRAR ${price(v.price)} <span class="coin"></span>`; btn.disabled = store.coins < v.price; }
+}
+// personalizar: colores y un extra por vehículo (se guarda en el perfil y en la nube)
+$('gCustB').onclick = () => { if (spinning || !store.owned.includes(gSel)) return; renderCust(); $('gCust').classList.remove('hide'); };
+$('gCustOk').onclick = () => { $('gCust').classList.add('hide'); renderGarage(); };
+$('gCustReset').onclick = () => { delete store.cust[gSel]; save(); renderCust(); };
+function renderCust() {
+  const v = VEH[gSel], c = store.cust[gSel] || {}, box = $('gCustBody'); box.textContent = '';
+  $('gCustName').textContent = v.name;
+  const set = (k, val) => { const n = { ...(store.cust[gSel] || {}) }; n[k] = val; store.cust[gSel] = n; save(); renderCust(); };
+  for (const [k, t, def] of [['c1', 'Color principal', v.c1], ['c2', 'Color secundario', v.c2], ['c3', 'Detalles', v.c3]]) {
+    const h = document.createElement('div'); h.className = 'avh'; h.textContent = t; box.append(h);
+    const row = document.createElement('div'); row.className = 'sw';
+    for (const col of [def, ...CUST_COLORS.filter((q) => q !== def)]) {
+      const b = document.createElement('button'); b.style.background = col;
+      if ((c[k] || def) === col) b.className = 'sel';
+      b.onclick = () => set(k, col === def ? undefined : col); row.append(b);
+    }
+    box.append(row);
+  }
+  const h = document.createElement('div'); h.className = 'avh'; h.textContent = 'Extra'; box.append(h);
+  const row = document.createElement('div'); row.className = 'xt';
+  CUST_EXTRAS.forEach((name, i) => { const b = document.createElement('button'); b.className = 'chip' + ((c.x | 0) === i ? ' sel' : ''); b.textContent = name; b.onclick = () => set('x', i || undefined); row.append(b); });
+  box.append(row);
 }
 $('gAct').onclick = () => {
   const v = VEH[gSel];
@@ -1252,7 +1278,7 @@ function drawPreview(t) {
   for (let i = 0; i < 14; i++) { pctx.globalAlpha = (1 - i / 14) * 0.5; pctx.fillStyle = v.trail === 'rainbow' || v.trail === 'spark' ? COLORS[i % 5] : col; pctx.beginPath(); pctx.arc(x - 30 - i * 9, y + Math.sin(t * 6 + i) * 2, 5 - i * 0.25, 0, 7); pctx.fill(); }
   pctx.globalAlpha = 1;
   pctx.save(); pctx.translate(x, y); pctx.scale(2.2, 2.2);
-  drawVehicle(pctx, v, 0, 0, ang, { tm: t, sil: !owned && !store.owned.includes(v.id) && v.price < 0 });
+  drawVehicle(pctx, ownVeh(v), 0, 0, ang, { tm: t });
   pctx.restore();
 }
 
