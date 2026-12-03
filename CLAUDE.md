@@ -4,6 +4,13 @@ Juego de carreras para móvil en el navegador, con un solo dedo: mantener para a
 
 Es un juego original, inspirado en la mecánica de "Race Time" (PeopleFun, ya cerrado). No copia su nombre, sus gráficos, sus circuitos ni sus vehículos (los del original incluyen marcas ajenas; los nuestros son propios).
 
+## Regla fija del usuario: nunca perder resultados ni clasificaciones
+El usuario lo pidió el 2026-12-03, para ahora y para cualquier cambio futuro.
+- Nunca borrar, vaciar ni reiniciar `scores`/`players`, ni cambiar el `id`, `seed`, `mode` o `from` de un mapa publicado en `js/maps.js`.
+- No subir de versión la clave de localStorage (`ranura.v2`) sin migrar `pb`, `hist`, monedas, garaje, etc.
+- Antes de tocar el esquema o la física: copia de `scores` + `players` en `backups/scores-AAAA-MM-DD.json` (no se sube a git, lleva ids). Las migraciones del esquema solo añaden o renombran, nunca borran filas.
+- Si un cambio de física o de circuito pudiera dejar los récords viejos fuera de lugar, se mantienen igual y se avisa al usuario antes de hacerlo.
+
 ## Estructura
 - `index.html`: toda la interfaz y el CSS. Paneles: inicio (barra con el mapa actual, tira de mapas, burbujas de clasificación con cintas Maestro/Pro, botones laterales), HUD, registro con casco, resultados, garaje, perfil, menú de mapas con miniaturas y récord, tabla completa con una pestaña por mapa, ajustes, rival (correr contra fantasma / ver repetición) y mensajes.
 - `js/maps.js`: los 6 mapas (`id` m1–m6 = `scores.track`, `seed`, `mode` y `from`, el intento de generación que funcionó, para que se generen al instante). m1 y m2 son los circuitos Sprint y Pro del 2026-12-03; sus récords se migraron (`LEGACY` hace lo mismo con el localStorage). No cambiar seed/mode/from de un mapa publicado: rompería récords y fantasmas. Para añadir uno: buscar semillas con `buildTrack(seed, 'pro')` en Node y guardar `t.attempt`.
