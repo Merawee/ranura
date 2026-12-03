@@ -1,10 +1,10 @@
 import { buildTrack, worldAt, onBridge, W } from './track.js';
 import { STEP, LAPS, newCar, step, makeBot, simulateBot } from './physics.js';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js';
-import { VEH, CATS, FREE, LEGS, RARITY, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, wheeled } from './vehicles.js?v=20261203m';
+import { VEH, CATS, FREE, LEGS, RARITY, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, wheeled } from './vehicles.js?v=20261203n';
 import * as net from './net.js?v=20261203n';
 import { ROBOTS } from './robots.js?v=20261203q';
-import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks } from './maps.js';
+import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks } from './maps.js?v=20261204';
 
 const $ = (id) => document.getElementById(id);
 const cv = $('game'), ctx = cv.getContext('2d');
@@ -890,10 +890,13 @@ function openReg(editing = false) {
 }
 function renderAvGrid() {
   const g = $('avGrid'); g.textContent = '';
-  const col = avCol(regAv), pat = avPat(regAv);
+  const D = avDecode(regAv);
+  const head = (t) => { const h = document.createElement('div'); h.className = 'avh'; h.textContent = t; g.append(h); };
   const add = (id, sel) => { const b = document.createElement('button'); if (sel) b.className = 'sel'; const i = document.createElement('img'); i.className = 'av'; i.src = avatarURL(id); i.alt = ''; b.append(i); b.onclick = () => { regAv = id; renderAvGrid(); }; g.append(b); };
-  for (let c = 0; c < AV_COLORS.length; c++) add(avId(c, pat), c === col);
-  for (let p = 0; p < AV_PATS; p++) add(avId(col, p), p === pat);
+  head('Color'); for (let c = 0; c < AV_COLORS.length; c++) add(avEncode(c, D.pat, D.acc, D.vis), c === D.col);
+  head('Dibujo'); for (let p = 0; p < AV_PAT_N; p++) add(avEncode(D.col, p, D.acc, D.vis), p === D.pat);
+  head('Color del dibujo'); for (let a = 0; a < AV_ACC.length; a++) add(avEncode(D.col, D.pat, a, D.vis), a === D.acc);
+  head('Visera'); for (let v = 0; v < AV_VIS.length; v++) add(avEncode(D.col, D.pat, D.acc, v), v === D.vis);
 }
 const NAME_RE = /^[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ _.\-]{3,16}$/;
 let loginAsk = null;   // nombre de una cuenta existente que se ha ofrecido abrir

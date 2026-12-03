@@ -7,7 +7,7 @@ export const START = '2026-12-03';
 // los siguientes reutilizan los trazados que se crearon después (con id nuevo, tabla vacía).
 const FIRST = [
   { seed: '2026-12-03', mode: 'sprint', from: 69 },  // Cumbre Helada (nieve)
-  { seed: '2026-12-03', mode: 'pro', from: 0 },      // Cañón Rojo (desierto)
+  { seed: 'dia4-22', mode: 'pro', from: 62 },        // 2026-12-04: trazado propio, a petición del usuario (algo mayor que m1, 2 puentes)
   { seed: 'mapa-20', mode: 'pro', from: 1 },         // Arboleda Ocre (otoño)
   { seed: 'mapa-3', mode: 'pro', from: 97 },         // Pinar del Lago (bosque)
   { seed: 'mapa-11', mode: 'pro', from: 0 },         // Isla Coral (trópico)

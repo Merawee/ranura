@@ -78,10 +78,10 @@ begin
   end if;
   if v.id is not null then
     if not public._auth(p_id, p_secret) then return json_build_object('ok', false, 'error', 'auth'); end if;
-    update public.players set name = p_name, avatar = greatest(0, least(coalesce(p_avatar, 0), 255)) where id = p_id;
-    update public.scores set name = p_name, avatar = greatest(0, least(coalesce(p_avatar, 0), 255)) where player_id = p_id;
+    update public.players set name = p_name, avatar = greatest(0, least(coalesce(p_avatar, 0), 32767)) where id = p_id;
+    update public.scores set name = p_name, avatar = greatest(0, least(coalesce(p_avatar, 0), 32767)) where player_id = p_id;
   else
-    insert into public.players (id, name, secret_hash, avatar) values (p_id, p_name, public._hash(p_secret), greatest(0, least(coalesce(p_avatar, 0), 255)));
+    insert into public.players (id, name, secret_hash, avatar) values (p_id, p_name, public._hash(p_secret), greatest(0, least(coalesce(p_avatar, 0), 32767)));
   end if;
   return json_build_object('ok', true);
 exception when unique_violation then
@@ -124,7 +124,7 @@ begin
     return json_build_object('ok', false, 'error', 'ghost');
   end if;
   insert into public.scores (track, player_id, name, time_ms, car, avatar, ghost, updated_at)
-  values (p_track, p_id, v.name, p_time, greatest(0, least(coalesce(p_car, 0), 255)), greatest(0, least(coalesce(p_avatar, 0), 255)), p_ghost, now())
+  values (p_track, p_id, v.name, p_time, greatest(0, least(coalesce(p_car, 0), 255)), greatest(0, least(coalesce(p_avatar, 0), 32767)), p_ghost, now())
   on conflict (track, player_id) do update
     set time_ms = excluded.time_ms, car = excluded.car, avatar = excluded.avatar, ghost = excluded.ghost, name = excluded.name, updated_at = now()
     where public.scores.time_ms > excluded.time_ms;

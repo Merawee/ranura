@@ -323,7 +323,8 @@ export function drawVehicle(ctx, veh, x, y, ang, opts = {}) {
 
 // ---------- avatares (casco visto de frente) ----------
 export const AV_COLORS = ['#e63946', '#2667ff', '#ffbe0b', '#2ec4a0', '#ff7b1c', '#7b3fe4', '#ff5d8f', '#1b1b1b', '#f1f1f1', '#06d6a0', '#8d99ae', '#00b4d8',
-  '#a7c957', '#c77dff', '#ffd6a5', '#40916c', '#6a040f', '#f72585'];   // 12–17: añadidos el 2026-12-03
+  '#a7c957', '#c77dff', '#ffd6a5', '#40916c', '#6a040f', '#f72585',   // 12–17: añadidos el 2026-12-03
+  '#3d348b', '#bc6c25', '#90e0ef', '#ffafcc', '#386641', '#ffd60a'];   // 18–23
 export const AV_PAT = 6;            // dibujos originales
 export const AV_PATS = 12;          // 6 originales + 6 nuevos
 const AV_OLD = 12 * AV_PAT;         // ids 0–71: 12 colores × 6 dibujos (no cambian)
@@ -332,17 +333,39 @@ export const AV_N = AV_OLD + 12 * (AV_PATS - AV_PAT) + (AV_COLORS.length - 12) *
 export function avCol(id) { id = ((id | 0) % AV_N + AV_N) % AV_N; if (id < AV_OLD) return Math.floor(id / AV_PAT); if (id < AV_OLD + 72) return Math.floor((id - AV_OLD) / 6); return 12 + Math.floor((id - AV_OLD - 72) / AV_PATS); }
 export function avPat(id) { id = ((id | 0) % AV_N + AV_N) % AV_N; if (id < AV_OLD) return id % AV_PAT; if (id < AV_OLD + 72) return AV_PAT + (id - AV_OLD) % 6; return (id - AV_OLD - 72) % AV_PATS; }
 export function avId(col, pat) { if (col >= 12) return AV_OLD + 72 + (col - 12) * AV_PATS + pat; return pat < AV_PAT ? col * AV_PAT + pat : AV_OLD + col * 6 + (pat - AV_PAT); }
+// Casco completo (2026-12-03, a petición del usuario): color × dibujo × color del dibujo × visera.
+// Ids < 256: los de antes (se ven igual). Ids >= 256: id = 256 + ((col·18 + dibujo)·12 + acento)·6 + visera.
+// Cabe en smallint (máx. 31 359). Acento 0 = automático (como antes), visera 0 = oscura (como antes).
+export const AV_PAT_N = 18;
+export const AV_ACC = [null, '#ffffff', '#1b1b1b', '#ffd23f', '#e63946', '#2667ff', '#2ec4a0', '#ff7b1c', '#7b3fe4', '#ff5d8f', '#00b4d8', '#d4af37'];
+export const AV_VIS = ['#1d2433', '#d4af37', '#b8c4d0', '#c1121f', '#1e4fd8', '#1a8f6a'];
+const AV_NEW = 256;
+export function avDecode(id) {
+  id = id | 0;
+  if (id >= AV_NEW) {
+    let r = id - AV_NEW; const vis = r % AV_VIS.length; r = Math.floor(r / AV_VIS.length);
+    const acc = r % AV_ACC.length; r = Math.floor(r / AV_ACC.length);
+    return { col: Math.floor(r / AV_PAT_N) % AV_COLORS.length, pat: r % AV_PAT_N, acc, vis };
+  }
+  id = ((id % AV_N) + AV_N) % AV_N;
+  return { col: avCol(id), pat: avPat(id), acc: 0, vis: 0 };
+}
+export function avEncode(col, pat, acc = 0, vis = 0) {
+  if (!acc && !vis && col < 18 && pat < AV_PATS) return avId(col, pat);   // los de siempre: id viejo
+  return AV_NEW + ((col * AV_PAT_N + pat) * AV_ACC.length + acc) * AV_VIS.length + vis;
+}
 const avCache = new Map();
 export function avatarURL(id) {
-  id = ((id | 0) % AV_N + AV_N) % AV_N;
+  id = id | 0;
   if (avCache.has(id)) return avCache.get(id);
+  const D = avDecode(id);
   const c = document.createElement('canvas'); c.width = c.height = 96;
   const x = c.getContext('2d'); x.scale(96 / 64, 96 / 64);
-  const ci = avCol(id), col = AV_COLORS[ci], pat = avPat(id);
+  const ci = D.col, col = AV_COLORS[ci], pat = D.pat;
   const alt = ['#ffffff', '#ffd23f', '#1b1b1b'][ci % 3 === 2 ? 2 : pat % 2];
   x.save(); x.beginPath(); x.arc(32, 33, 28, 0, 7); x.clip();
   x.fillStyle = col; x.fillRect(0, 0, 64, 64);
-  x.fillStyle = ['#f1f1f1', '#ffbe0b', '#ffd6a5', '#a7c957'].includes(col) ? '#e63946' : alt;
+  x.fillStyle = D.acc ? AV_ACC[D.acc] : ['#f1f1f1', '#ffbe0b', '#ffd6a5', '#a7c957', '#90e0ef', '#ffafcc', '#ffd60a'].includes(col) ? '#e63946' : alt;
   if (pat === 1) x.fillRect(27, 0, 10, 64);
   if (pat === 2) { x.fillRect(18, 0, 6, 64); x.fillRect(40, 0, 6, 64); }
   if (pat === 3) x.fillRect(32, 0, 32, 64);
@@ -354,10 +377,16 @@ export function avatarURL(id) {
   if (pat === 9) for (const [a, b] of [[14, 14], [32, 8], [50, 14], [8, 50], [56, 50], [32, 58], [20, 56], [44, 56]]) { x.beginPath(); x.arc(a, b, 5, 0, 7); x.fill(); }
   if (pat === 10) { x.fillRect(0, 8, 64, 7); x.fillRect(0, 50, 64, 7); }
   if (pat === 11) for (let i = 0; i < 5; i++) { x.beginPath(); x.moveTo(i * 14 - 4, 0); x.lineTo(i * 14 + 10, 0); x.lineTo(i * 14 + 3, 18); x.closePath(); x.fill(); }
+  if (pat === 12) for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) if ((i + j) % 2) x.fillRect(i * 8, j * 8, 8, 8);
+  if (pat === 13) { x.lineWidth = 4; x.strokeStyle = x.fillStyle; for (const r of [5, 12]) { x.beginPath(); x.arc(32, 16, r, 0, 7); x.stroke(); } }
+  if (pat === 14) { x.beginPath(); x.moveTo(8, 0); x.lineTo(32, 18); x.lineTo(56, 0); x.lineTo(56, 9); x.lineTo(32, 27); x.lineTo(8, 9); x.closePath(); x.fill(); }
+  if (pat === 15) { x.beginPath(); x.moveTo(0, 14); for (let i = 0; i <= 8; i++) x.lineTo(i * 8, i % 2 ? 6 : 14); x.lineTo(64, 20); for (let i = 8; i >= 0; i--) x.lineTo(i * 8, i % 2 ? 12 : 20); x.closePath(); x.fill(); }
+  if (pat === 16) { x.beginPath(); x.arc(32, 15, 11, 0, 7); x.fill(); x.fillStyle = col; x.beginPath(); x.arc(37, 12, 10, 0, 7); x.fill(); }
+  if (pat === 17) { x.fillRect(28, 0, 8, 64); x.fillRect(0, 12, 64, 8); }
   x.restore();
   x.fillStyle = 'rgba(0,0,0,.18)'; x.beginPath(); x.arc(32, 33, 28, 0.2, Math.PI - 0.2); x.fill();
   // visera
-  x.fillStyle = '#1d2433'; x.beginPath(); x.moveTo(10, 30); x.quadraticCurveTo(32, 22, 54, 30); x.lineTo(52, 42); x.quadraticCurveTo(32, 36, 12, 42); x.closePath(); x.fill();
+  x.fillStyle = AV_VIS[D.vis]; x.beginPath(); x.moveTo(10, 30); x.quadraticCurveTo(32, 22, 54, 30); x.lineTo(52, 42); x.quadraticCurveTo(32, 36, 12, 42); x.closePath(); x.fill();
   x.fillStyle = 'rgba(140,200,255,.55)'; x.beginPath(); x.moveTo(14, 31); x.quadraticCurveTo(24, 27, 30, 27); x.lineTo(28, 31); x.quadraticCurveTo(20, 32, 15, 35); x.closePath(); x.fill();
   x.fillStyle = 'rgba(255,255,255,.35)'; x.beginPath(); x.ellipse(22, 15, 8, 4, -0.5, 0, 7); x.fill();
   x.strokeStyle = 'rgba(0,0,0,.25)'; x.lineWidth = 2; x.beginPath(); x.arc(32, 33, 28, 0, 7); x.stroke();
