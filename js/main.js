@@ -3,6 +3,7 @@ import { STEP, LAPS, newCar, step, makeBot, simulateBot } from './physics.js';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js';
 import { VEH, CATS, FREE, LEGS, RARITY, drawVehicle, avatarURL, AV_COLORS, AV_PAT, wheeled } from './vehicles.js?v=20261203k';
 import * as net from './net.js?v=20261203n';
+import { ROBOTS } from './robots.js?v=20261203o';
 import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks } from './maps.js';
 
 const $ = (id) => document.getElementById(id);
@@ -159,7 +160,7 @@ function layout() {
 window.addEventListener('resize', layout);
 function setTrack(d) {
   if (TR.day !== d) { TR.ground.cache.clear(); delete tracks[TR.day]; }
-  TR = getT(d); T = TR.t;
+  TR = getT(d); T = TR.t; loadRobot(d);
   TR.ground.setScale(S);
   resetDemo();
   trails.clear(); skids.length = 0;
@@ -472,6 +473,32 @@ function ghostTimeAt(g, s) {
 const ghostDur = (g) => (g.length - 1) / 30;
 
 const board = new Map();       // id -> filas online
+// ---------- robot perfecto ----------
+// Un «sexto jugador» que no cuenta en ninguna clasificación: la máquina conduciendo el mapa del
+// día con la misma física que todos y el menor tiempo que ha encontrado (js/robot.js). El de
+// 2026-12-03 viene calculado en js/robots.js; los demás días se calculan en segundo plano
+// (worker, ~40 s) la primera vez y se guardan en localStorage `ranura.robot`.
+const robots = {};
+function loadRobot(d) {
+  if (robots[d]) return;
+  if (ROBOTS[d]) { robots[d] = ROBOTS[d]; return; }
+  try { const c = JSON.parse(localStorage.getItem('ranura.robot') || 'null'); if (c && c.day === d && Array.isArray(c.ghost)) { robots[d] = c; return; } } catch {}
+  if (typeof Worker === 'undefined') return;
+  robots[d] = null;
+  try {
+    const w = new Worker('js/robot-worker.js?v=20261203o', { type: 'module' }), m = mapForDay(d);
+    w.onmessage = (e) => {
+      w.terminate();
+      if (!e.data || !Array.isArray(e.data.ghost)) { delete robots[d]; return; }
+      robots[d] = { day: d, time: e.data.time, ghost: e.data.ghost };
+      try { localStorage.setItem('ranura.robot', JSON.stringify(robots[d])); } catch {}
+      if (d === TR.day && !$('home').classList.contains('hide')) renderBubbles();
+    };
+    w.onerror = () => { w.terminate(); delete robots[d]; };
+    w.postMessage({ seed: m.seed, mode: m.mode, from: m.from, ms: 40000 });
+  } catch { delete robots[d]; }
+}
+const robotRival = (d) => { const r = robots[d]; return r && r.ghost ? { name: 'ROBOT', time: Math.round(r.time * 1000), ghost: r.ghost, car: 7, avatar: 7 * AV_PAT + 4, cpu: true } : null; };
 function cpuRival(tr) { return { name: 'Rayo (CPU)', time: Math.round(tr.bot.time * 1000), ghost: tr.bot.ghost, car: 7, avatar: 7 * AV_PAT + 4, cpu: true }; }
 // Rival por defecto: el récord absoluto del día (aunque sea tuyo), con su fantasma.
 function pickDefaultRival() {
@@ -790,6 +817,7 @@ function renderBubbles() {
   const rows = (board.get(TR.id) || []).map((r) => ({ ...r }));
   const p = pb();
   if (p && !rows.some((r) => r.player_id === store.id)) rows.push({ player_id: store.id, name: store.name, time_ms: p.ms, car: store.veh, avatar: store.avatar, local: true });
+  { const rb = robotRival(TR.day); if (rb) rows.push({ player_id: 'robot', name: rb.name, time_ms: rb.time, car: rb.car, avatar: rb.avatar, cpu: true, robot: true }); }
   rows.sort((a, b) => a.time_ms - b.time_ms);
   const ribs = [];   // sin cintas Maestro/Pro en el inicio (petición del usuario, 2026-12-03)
   let pos = 0, ri = 0;
@@ -799,7 +827,7 @@ function renderBubbles() {
     if (!r.cpu) pos++;
     const b = document.createElement('button');
     b.className = 'bub' + (r.player_id === store.id ? ' me' : '') + (r.cpu ? ' cpu' : '');
-    const ps = document.createElement('span'); ps.className = 'ps' + (!r.cpu && pos <= 3 ? ' p' + pos : ''); ps.textContent = r.cpu ? '·' : pos;
+    const ps = document.createElement('span'); ps.className = 'ps' + (!r.cpu && pos <= 3 ? ' p' + pos : ''); ps.textContent = r.robot ? '🤖' : r.cpu ? '·' : pos;
     const im = document.createElement('img'); im.className = 'av'; im.src = avatarURL(r.avatar | 0); im.alt = '';
     const tx = document.createElement('span'); tx.className = 'tx';
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = r.name;
@@ -815,6 +843,7 @@ function renderBubbles() {
 
 let rvRow = null;
 async function rowGhost(r) {
+  if (r.robot) return robotRival(TR.day);
   if (r.cpu) return cpuRival(TR);
   if (r.player_id === store.id) { const p = pb(); return p ? { name: 'Tu récord', time: p.ms, ghost: p.ghost, car: store.veh, avatar: store.avatar, me: true } : null; }
   if (!r.ghost) { const g = await net.ghost(TR.id, r.player_id); if (!g || !Array.isArray(g.ghost)) return null; r.ghost = g.ghost; }
@@ -1217,6 +1246,7 @@ function drawPreview(t) {
 }
 
 // ---------- arranque ----------
+loadRobot(day);
 layout();
 { const p = worldAt(T, 0, 0); cam.x = p.x; cam.y = p.y; }
 openHome();
