@@ -1045,9 +1045,9 @@ async function openWeek(ws) {
   if (net.online) { try { rows = await net.week(ws); } catch {} }
   if (boardMode !== m) return;
   if (!rows) { list.innerHTML = '<div class="empty">Sin conexión: la liga semanal necesita internet.</div>'; return; }
-  // arriba: los 5 primeros de la semana con todos sus puntos (los de hoy, provisionales)
+  // arriba: los 5 primeros de la semana con sus puntos de los días ya cerrados
   const strip = $('wkStrip'); strip.textContent = '';
-  const top5 = weekTable(rows, true).slice(0, 5);
+  const top5 = weekTable(rows).slice(0, 5);   // solo días cerrados: los de hoy se suman al cerrarse
   for (let i = 0; i < 5; i++) {
     const r = top5[i];
     const c = document.createElement('div'); c.className = 'wd' + (r && r.player_id === store.id ? ' now' : '');
