@@ -1,7 +1,7 @@
 import { buildTrack, worldAt, onBridge, W } from './track.js';
 import { STEP, LAPS, newCar, step, makeBot, simulateBot } from './physics.js';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js';
-import { VEH, CATS, FREE, LEGS, RARITY, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, CUST_COLORS, CUST_EXTRAS, customVeh, wheeled } from './vehicles.js?v=20261204b';
+import { VEH, CATS, FREE, LEGS, RARITY, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, CUST_COLORS, CUST_EXTRAS, CUST_TIRES, CUST_GLASS, CUST_TRAILS, customVeh, wheeled } from './vehicles.js?v=20261204c';
 import * as net from './net.js?v=20261203n';
 import { ROBOTS } from './robots.js?v=20261203q';
 import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks } from './maps.js?v=20261204b';
@@ -1162,23 +1162,36 @@ $('gCustB').onclick = () => { if (spinning || !store.owned.includes(gSel)) retur
 $('gCustOk').onclick = () => { $('gCust').classList.add('hide'); renderGarage(); };
 $('gCustReset').onclick = () => { delete store.cust[gSel]; save(); renderCust(); };
 function renderCust() {
-  const v = VEH[gSel], c = store.cust[gSel] || {}, box = $('gCustBody'); box.textContent = '';
+  const v = VEH[gSel], c = store.cust[gSel] || {}, box = $('gCustBody'), top = $('gCust').scrollTop; box.textContent = '';
   $('gCustName').textContent = v.name;
-  const set = (k, val) => { const n = { ...(store.cust[gSel] || {}) }; n[k] = val; store.cust[gSel] = n; save(); renderCust(); };
-  for (const [k, t, def] of [['c1', 'Color principal', v.c1], ['c2', 'Color secundario', v.c2], ['c3', 'Detalles', v.c3]]) {
-    const h = document.createElement('div'); h.className = 'avh'; h.textContent = t; box.append(h);
-    const row = document.createElement('div'); row.className = 'sw';
-    for (const col of [def, ...CUST_COLORS.filter((q) => q !== def)]) {
+  const set = (k, val) => { const n = { ...(store.cust[gSel] || {}) }; if (val === undefined) delete n[k]; else n[k] = val; store.cust[gSel] = n; save(); renderCust(); };
+  const head = (t) => { const h = document.createElement('div'); h.className = 'avh'; h.textContent = t; box.append(h); };
+  const swatches = (k, t, def, list) => {
+    head(t); const row = document.createElement('div'); row.className = 'sw';
+    for (const col of [def, ...list.filter((q) => q !== def)]) {
       const b = document.createElement('button'); b.style.background = col;
       if ((c[k] || def) === col) b.className = 'sel';
       b.onclick = () => set(k, col === def ? undefined : col); row.append(b);
     }
     box.append(row);
-  }
-  const h = document.createElement('div'); h.className = 'avh'; h.textContent = 'Extra'; box.append(h);
-  const row = document.createElement('div'); row.className = 'xt';
-  CUST_EXTRAS.forEach((name, i) => { const b = document.createElement('button'); b.className = 'chip' + ((c.x | 0) === i ? ' sel' : ''); b.textContent = name; b.onclick = () => set('x', i || undefined); row.append(b); });
-  box.append(row);
+  };
+  const chips = (t, items, isSel, onTap) => {
+    head(t); const row = document.createElement('div'); row.className = 'xt';
+    items.forEach(([val, name]) => { const b = document.createElement('button'); b.className = 'chip' + (isSel(val) ? ' sel' : ''); b.textContent = name; b.onclick = () => onTap(val); row.append(b); });
+    box.append(row);
+  };
+  swatches('c1', 'Color principal', v.c1, CUST_COLORS);
+  swatches('c2', 'Color secundario', v.c2, CUST_COLORS);
+  swatches('c3', 'Detalles', v.c3, CUST_COLORS);
+  swatches('tire', 'Ruedas', CUST_TIRES[0], CUST_TIRES);
+  swatches('glass', 'Cristales', CUST_GLASS[0], CUST_GLASS);
+  // extras: varios a la vez (antes uno solo, guardado como número)
+  const xs = Array.isArray(c.x) ? c.x : c.x ? [c.x | 0] : [];
+  chips(`Extras (${xs.length} puestos · toca para poner o quitar)`, CUST_EXTRAS.map((n, i) => [i, n]).slice(1), (i) => xs.includes(i),
+    (i) => { const n = xs.includes(i) ? xs.filter((q) => q !== i) : [...xs, i]; set('x', n.length ? n : undefined); });
+  if (xs.includes(3)) swatches('neon', 'Color del neón', c.c2 || v.c2, CUST_COLORS);
+  chips('Estela', CUST_TRAILS, (t) => (c.trail || '') === t, (t) => set('trail', t || undefined));
+  $('gCust').scrollTop = top;
 }
 $('gAct').onclick = () => {
   const v = VEH[gSel];

@@ -114,7 +114,8 @@ function rr(ctx, x, y, w, h, r) {
 function fillRR(ctx, x, y, w, h, r, c) { ctx.fillStyle = c; rr(ctx, x, y, w, h, r); ctx.fill(); }
 function el(ctx, x, y, a, b, c, rot = 0) { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y, a, b, rot, 0, 7); ctx.fill(); }
 function pg(ctx, c, ...p) { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); ctx.closePath(); ctx.fill(); }
-const TIRE = '#16171a', GLASS = '#1f2a3a', SHINE = 'rgba(255,255,255,.35)';
+const TIRE0 = '#16171a', GLASS0 = '#1f2a3a', SHINE = 'rgba(255,255,255,.35)';
+let TIRE = TIRE0, GLASS = GLASS0;   // se cambian al dibujar un vehículo personalizado
 
 const SHAPES = {
   car(ctx, k) {
@@ -311,9 +312,12 @@ export function drawVehicle(ctx, veh, x, y, ang, opts = {}) {
     ctx.globalAlpha = alpha;
   }
   if (sil) { ctx.filter = 'brightness(0)'; ctx.globalAlpha = alpha * 0.35; }
-  if (veh.xtra === 3) { ctx.save(); ctx.globalAlpha = alpha * (0.35 + 0.15 * Math.sin(tm * 6)); ctx.fillStyle = veh.xcol; ctx.beginPath(); ctx.ellipse(0, 0, 17, 10, 0, 0, 7); ctx.fill(); ctx.restore(); }
+  const xs = veh.xs || NOX;
+  if (xs.includes(3) && !sil) { ctx.save(); ctx.globalAlpha = alpha * (0.35 + 0.15 * Math.sin(tm * 6)); ctx.fillStyle = veh.neon || veh.c2; ctx.beginPath(); ctx.ellipse(0, 0, 17, 10, 0, 0, 7); ctx.fill(); ctx.restore(); }
+  TIRE = veh.tire || TIRE0; GLASS = veh.glass || GLASS0;
   (SHAPES[veh.shape] || SHAPES.car)(ctx, veh, tm);
-  if (veh.xtra && !sil) drawExtra(ctx, veh, tm);
+  TIRE = TIRE0; GLASS = GLASS0;
+  if (!sil) for (const k of xs) if (k !== 3) drawExtra(ctx, veh, k, tm);
   if (veh.leg && !sil) {
     const s = (tm * 0.9 + veh.id * 0.37) % 1;
     if (s < 0.3) { const r = Math.sin((s / 0.3) * Math.PI) * 3.2, x = 9 - 18 * (s / 0.3), y = -3;
@@ -327,14 +331,21 @@ export function drawVehicle(ctx, veh, x, y, ang, opts = {}) {
 // store.cust[id] = { c1, c2, c3, x }: colores propios y un extra. Solo cambia el dibujo, nunca la física.
 export const CUST_COLORS = ['#e63946', '#ff7b1c', '#ffbe0b', '#ffd60a', '#a7c957', '#2ec4a0', '#06d6a0', '#00b4d8', '#2667ff', '#3d348b',
   '#7b3fe4', '#c77dff', '#ff5d8f', '#f72585', '#6a040f', '#bc6c25', '#f1f1f1', '#8d99ae', '#495057', '#1b1b1b', '#d4af37', '#c0c0c0'];
-export const CUST_EXTRAS = ['Nada', 'Alerón', 'Dorsal', 'Neón', 'Llamas', 'Bandera', 'Faros', 'Corona', 'Rayas'];
+// Extras: se pueden poner varios a la vez (índice 0 = antes «Nada», ya no se usa)
+export const CUST_EXTRAS = ['Nada', 'Alerón', 'Dorsal', 'Neón', 'Llamas', 'Bandera', 'Faros', 'Corona', 'Rayas',
+  'Toma de aire', 'Baca', 'Antena', 'Escapes', 'Estrellas', 'Rayo', 'Cuernos', 'Aleta', 'Sirena', 'Barra LED', 'Pegatina 7', 'Retrovisores'];
+export const CUST_TIRES = ['#16171a', '#f1f1f1', '#e63946', '#2667ff', '#ffd23f', '#2ec4a0', '#ff5d8f', '#d4af37', '#c0c0c0'];
+export const CUST_GLASS = ['#1f2a3a', '#0a0a0a', '#3a6ea5', '#7ec8e3', '#6a040f', '#2b9348', '#d4af37', '#7b3fe4', '#ff7b1c'];
+export const CUST_TRAILS = [['', 'Original'], ['smoke', 'Humo'], ['dust', 'Polvo'], ['flame', 'Fuego'], ['spark', 'Chispas'], ['rainbow', 'Arcoíris'],
+  ['bubbles', 'Burbujas'], ['stars', 'Estrellas'], ['contrail', 'Estela blanca'], ['wake', 'Espuma']];
+const NOX = [];
 export function customVeh(v, c) {
   if (!v || !c) return v;
-  const o = { ...v, c1: c.c1 || v.c1, c2: c.c2 || v.c2, c3: c.c3 || v.c3, xtra: c.x | 0 };
-  o.xcol = o.c2; return o;
+  const xs = Array.isArray(c.x) ? c.x : c.x ? [c.x | 0] : NOX;   // antes un solo extra (número)
+  return { ...v, c1: c.c1 || v.c1, c2: c.c2 || v.c2, c3: c.c3 || v.c3, xs, tire: c.tire, glass: c.glass, neon: c.neon,
+    trail: c.trail || v.trail, aura: c.trail === 'stars' && !v.aura ? (c.c2 || v.c2) : v.aura };
 }
-function drawExtra(ctx, v, tm) {
-  const k = v.xtra;
+function drawExtra(ctx, v, k, tm) {
   ctx.save();
   if (k === 1) { ctx.fillStyle = '#1b1b1b'; ctx.fillRect(-13, -4, 2, 1.2); ctx.fillRect(-13, 2.8, 2, 1.2); ctx.fillStyle = v.c3; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-16, -7.5, 3.5, 15, 1) : ctx.rect(-16, -7.5, 3.5, 15); ctx.fill(); }
   if (k === 2) { ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(-1, 0, 3.6, 0, 7); ctx.fill(); ctx.fillStyle = '#1b1b1b'; ctx.font = 'bold 5px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.save(); ctx.translate(-1, 0); ctx.rotate(Math.PI / 2); ctx.fillText(String(1 + (v.id % 9)), 0, 0.3); ctx.restore(); }
@@ -343,6 +354,18 @@ function drawExtra(ctx, v, tm) {
   if (k === 6) { ctx.globalAlpha = 0.28; ctx.fillStyle = '#fff6b0'; ctx.beginPath(); ctx.moveTo(12, -4); ctx.lineTo(30, -9); ctx.lineTo(30, 9); ctx.lineTo(12, 4); ctx.fill(); ctx.globalAlpha = 1; ctx.fillStyle = '#fff6b0'; for (const y of [-3.5, 3.5]) { ctx.beginPath(); ctx.arc(11.5, y, 1.6, 0, 7); ctx.fill(); } }
   if (k === 7) { ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#8a6a00'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(-4, -4); ctx.lineTo(3, -4); ctx.lineTo(1, -2); ctx.lineTo(3, 0); ctx.lineTo(1, 2); ctx.lineTo(3, 4); ctx.lineTo(-4, 4); ctx.closePath(); ctx.fill(); ctx.stroke(); }
   if (k === 8) { ctx.fillStyle = v.c3; ctx.globalAlpha = 0.9; ctx.fillRect(-12, -4.5, 24, 1.3); ctx.fillRect(-12, 3.2, 24, 1.3); }
+  if (k === 9) { ctx.fillStyle = '#1b1b1b'; ctx.beginPath(); ctx.moveTo(6, -2.2); ctx.lineTo(10, -1.4); ctx.lineTo(10, 1.4); ctx.lineTo(6, 2.2); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#555'; ctx.fillRect(8.6, -1, 1, 2); }
+  if (k === 10) { ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 0.9; ctx.strokeRect(-6, -4, 9, 8); for (const x of [-4, -1, 2]) { ctx.beginPath(); ctx.moveTo(x, -4); ctx.lineTo(x, 4); ctx.stroke(); } ctx.fillStyle = '#8b5a2b'; ctx.fillRect(-5, -2.5, 4, 3); }
+  if (k === 11) { ctx.strokeStyle = '#222'; ctx.lineWidth = 0.6; const w = Math.sin(tm * 9) * 2; ctx.beginPath(); ctx.moveTo(-9, 4); ctx.quadraticCurveTo(-15, 5 + w, -20, 6 + w); ctx.stroke(); ctx.fillStyle = '#e63946'; ctx.beginPath(); ctx.arc(-20, 6 + w, 0.9, 0, 7); ctx.fill(); }
+  if (k === 12) { ctx.fillStyle = '#c0c0c0'; for (const y of [-3, 3]) { ctx.fillRect(-14.5, y - 0.9, 3, 1.8); ctx.fillStyle = '#333'; ctx.beginPath(); ctx.arc(-14.5, y, 0.7, 0, 7); ctx.fill(); ctx.fillStyle = '#c0c0c0'; } }
+  if (k === 13) { ctx.fillStyle = v.c3; for (const [x, y] of [[-7, -3], [4, 3.2], [-2, 3.4]]) { ctx.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.7 : 1.7, t = -Math.PI / 2 + i * Math.PI / 5; ctx.lineTo(x + r * Math.cos(t), y + r * Math.sin(t)); } ctx.fill(); } }
+  if (k === 14) { ctx.fillStyle = '#ffd60a'; for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(-8, s * 4.6); ctx.lineTo(-1, s * 3.6); ctx.lineTo(-2, s * 4.8); ctx.lineTo(7, s * 3.8); ctx.lineTo(0, s * 5.4); ctx.lineTo(1, s * 4.4); ctx.closePath(); ctx.fill(); } }
+  if (k === 15) { ctx.fillStyle = '#f1e3c6'; ctx.strokeStyle = '#6b5a3a'; ctx.lineWidth = 0.5; for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(9, s * 3); ctx.quadraticCurveTo(15, s * 6, 16, s * 9); ctx.quadraticCurveTo(12, s * 6, 8, s * 5); ctx.closePath(); ctx.fill(); ctx.stroke(); } }
+  if (k === 16) { ctx.fillStyle = v.c1; ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(-3, -0.9); ctx.lineTo(-3, 0.9); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  if (k === 17) { const on = Math.floor(tm * 6) % 2; ctx.fillStyle = on ? '#ff1f3d' : '#5a0a14'; ctx.fillRect(-1, -2.6, 2.4, 2.4); ctx.fillStyle = on ? '#16325c' : '#2f7bff'; ctx.fillRect(-1, 0.2, 2.4, 2.4); ctx.globalAlpha = 0.25; ctx.fillStyle = on ? '#ff1f3d' : '#2f7bff'; ctx.beginPath(); ctx.arc(0, 0, 7, 0, 7); ctx.fill(); }
+  if (k === 18) { ctx.fillStyle = '#222'; ctx.fillRect(3, -5, 1.6, 10); for (let i = 0; i < 4; i++) { ctx.fillStyle = '#fff6b0'; ctx.beginPath(); ctx.arc(3.8, -3.8 + i * 2.5, 0.8, 0, 7); ctx.fill(); } }
+  if (k === 19) { ctx.fillStyle = '#ffffff'; ctx.fillRect(-9, -5.6, 5, 2.4); ctx.fillStyle = '#1b1b1b'; ctx.font = 'bold 2.6px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('777', -6.5, -4.3); }
+  if (k === 20) { ctx.fillStyle = v.c1; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 0.5; for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(4, s * 7, 1.6, 1, 0, 0, 7); ctx.fill(); ctx.stroke(); } }
   ctx.restore();
 }
 
