@@ -409,6 +409,8 @@ async function settleTournaments() {
 // Tabla de una semana a partir de los 5 primeros de cada día (net.week): 1.º 5 puntos,
 // 2.º 3, 3.º 2, 4.º 1, 5.º 0. Solo cuentan los días cerrados. Empate a puntos: más
 // victorias, luego mejores puestos, y si no, quien llegó antes a esos puntos.
+// casco de una fila: el tuyo siempre sale del perfil (en la BD puede estar viejo o recortado)
+const avOf = (r) => (r && (r.me || (store.id && r.player_id === store.id)) ? store.avatar : r ? r.avatar | 0 : 0);
 const rowPos = (r) => r.pos || 1;   // por si responde la función vieja (solo el 1.º)
 function weekTable(rows) {
   const t = new Map();
@@ -506,7 +508,7 @@ function showRivalPill() {
   const el = $('hRival');
   if (!rival) { el.classList.add('hide'); return; }
   el.classList.remove('hide');
-  $('hrAv').src = avatarURL(rival.avatar); $('hrName').textContent = rival.name; $('hrTime').textContent = fmt(rival.time / 1000);
+  $('hrAv').src = avatarURL(avOf(rival)); $('hrName').textContent = rival.name; $('hrTime').textContent = fmt(rival.time / 1000);
 }
 
 // ---------- estelas, humo y marcas ----------
@@ -812,7 +814,7 @@ function renderBubbles() {
     const b = document.createElement('button');
     b.className = 'bub' + (r.player_id === store.id ? ' me' : '') + (r.cpu ? ' cpu' : '');
     const ps = document.createElement('span'); ps.className = 'ps' + (!r.cpu && pos <= 3 ? ' p' + pos : ''); ps.textContent = r.robot ? '🤖' : r.cpu ? '·' : pos;
-    const im = document.createElement('img'); im.className = 'av'; im.src = avatarURL(r.avatar | 0); im.alt = '';
+    const im = document.createElement('img'); im.className = 'av'; im.src = avatarURL(avOf(r)); im.alt = '';
     const tx = document.createElement('span'); tx.className = 'tx';
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = r.name;
     const tm = document.createElement('span'); tm.className = 'tm'; tm.textContent = fmtMs(r.time_ms);
@@ -835,7 +837,7 @@ async function rowGhost(r) {
 }
 function openRival(r) {
   rvRow = r;
-  $('rvAv').src = avatarURL(r.avatar | 0); $('rvName').textContent = r.name;
+  $('rvAv').src = avatarURL(avOf(r)); $('rvName').textContent = r.name;
   $('rvTime').textContent = `${fmt(r.time_ms / 1000)} · ${(VEH[r.car] || VEH[0]).name}`;
   $('pRival').classList.remove('hide');
 }
@@ -1009,7 +1011,7 @@ async function openBoard(d) {
   rows.forEach((r, i) => {
     const b = document.createElement('button'); b.className = 'lr' + (r.player_id === store.id ? ' me' : '');
     const ps = document.createElement('span'); ps.className = 'ps'; ps.textContent = i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1;
-    const im = document.createElement('img'); im.className = 'av'; im.src = avatarURL(r.avatar | 0); im.alt = '';
+    const im = document.createElement('img'); im.className = 'av'; im.src = avatarURL(avOf(r)); im.alt = '';
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = r.name;
     const t = document.createElement('span'); t.className = 't'; t.textContent = fmt(r.time_ms / 1000);
     b.append(ps, im, nm, t);
@@ -1049,7 +1051,7 @@ async function openWeek(ws) {
     const l = document.createElement('small'); l.textContent = ['D', 'L', 'M', 'X', 'J', 'V', 'S'][new Date(d + 'T12:00:00Z').getUTCDay()] + ' ' + +d.slice(8);
     c.append(l);
     if (r && r.player_id) {
-      const im = document.createElement('img'); im.className = 'av' + (r.closed ? '' : ' prov'); im.src = avatarURL(r.avatar | 0); im.alt = ''; im.title = r.name; c.append(im);
+      const im = document.createElement('img'); im.className = 'av' + (r.closed ? '' : ' prov'); im.src = avatarURL(avOf(r)); im.alt = ''; im.title = r.name; c.append(im);
       const n = document.createElement('span'); n.textContent = r.name; c.append(n);
     } else { const q = document.createElement('i'); q.textContent = d > day ? '' : '–'; c.append(q); }
     strip.append(c);
@@ -1062,7 +1064,7 @@ async function openWeek(ws) {
   tab.forEach((r, i) => {
     const b = document.createElement('div'); b.className = 'lr' + (r.player_id === store.id ? ' me' : '');
     const ps = document.createElement('span'); ps.className = 'ps'; ps.textContent = i === 0 ? '👑' : i + 1;
-    const im = document.createElement('img'); im.className = 'av'; im.src = avatarURL(r.avatar); im.alt = '';
+    const im = document.createElement('img'); im.className = 'av'; im.src = avatarURL(avOf(r)); im.alt = '';
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = r.name;
     const t = document.createElement('span'); t.className = 't'; t.textContent = `${r.pts} pt${r.pts !== 1 ? 's' : ''}`;
     if (r.wins) { const w = document.createElement('small'); w.className = 'muted'; w.textContent = ` ${r.wins}👑`; nm.append(w); }
