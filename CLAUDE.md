@@ -1,4 +1,6 @@
-# Ranura
+# Shiwotrace (antes Ranura)
+
+El 2026-12-03 el usuario lo renombró a **Shiwotrace** y dio su logo (`logo.jpg`, iconos `icon-32/180/192/512.png`). Solo cambia lo visible (título, manifest, panel de registro). Se mantienen a propósito el repo/URL `ranura`, la clave `ranura.v2`, el proyecto Supabase y la semilla `':ranura2'` de `js/track.js` (cambiarla alteraría los mapas y los récords).
 
 Juego de carreras para móvil en el navegador, con un solo dedo: mantener para acelerar y soltar para frenar. Versión 2 (2026-12-02), rehecha a partir de dos TikToks del juego real que pasó el usuario. La cámara sigue al vehículo por un mundo grande de islas low-poly. Los circuitos se cruzan consigo mismos con puentes. Mapa del día: uno distinto cada día, cambia a las 00:00 hora de España (`js/maps.js`); cada día tiene su clasificación, que se guarda para siempre, y al cerrarse da copas. 2 vueltas, fantasmas, monedas, XP, medallas, copas, liga semanal, regalos y un garaje de 94 vehículos (30 legendarios).
 

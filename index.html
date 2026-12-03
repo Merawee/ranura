@@ -6,10 +6,13 @@
 <meta name="theme-color" content="#1559c4">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="description" content="Ranura: carreras contrarreloj con un solo dedo. Un mapa nuevo cada día para dominarlo, fantasmas y un garaje con 94 vehículos. Liga semanal con premio legendario.">
-<title>Ranura</title>
+<meta name="description" content="Shiwotrace: carreras contrarreloj con un solo dedo. Un mapa nuevo cada día para dominarlo, fantasmas y un garaje con 94 vehículos. Liga semanal con premio legendario.">
+<title>Shiwotrace</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Shiwotrace">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap" rel="stylesheet">
@@ -222,7 +225,8 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 <!-- registro -->
 <div class="panel glass hide" id="pReg">
   <div class="card">
-    <h2 class="center sh" style="font-size:30px">RANURA</h2>
+    <img src="logo.jpg" alt="" width="120" height="120" style="display:block;margin:0 auto 6px;border-radius:22px;box-shadow:0 4px 14px rgba(0,0,0,.35)">
+    <h2 class="center sh" style="font-size:30px">SHIWOTRACE</h2>
     <p class="center muted" style="margin-bottom:10px">Un dedo: mantén para acelerar, suelta para frenar. Un mapa nuevo cada día.</p>
     <label class="muted" for="name">Tu nombre de piloto · si ya tienes cuenta, escribe su nombre y entrarás en ella</label>
     <input type="text" id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Piloto">
@@ -333,6 +337,6 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 </div>
 
 <div id="toast"></div>
-<script type="module" src="js/main.js?v=20261203h"></script>
+<script type="module" src="js/main.js?v=20261203i"></script>
 </body>
 </html>
