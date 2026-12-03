@@ -2,7 +2,7 @@ import { buildTrack, worldAt, onBridge, W } from './track.js';
 import { STEP, LAPS, newCar, step, makeBot, simulateBot } from './physics.js';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js';
 import { VEH, CATS, FREE, LEGS, RARITY, drawVehicle, avatarURL, AV_COLORS, AV_PAT, wheeled } from './vehicles.js?v=20261203k';
-import * as net from './net.js';
+import * as net from './net.js?v=20261203m';
 import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks } from './maps.js';
 
 const $ = (id) => document.getElementById(id);
@@ -35,7 +35,8 @@ function fixStore() {
   delete store.map; delete store.mode;
 }
 fixStore();
-const GIFT_H = 8, SPIN = 1000;        // regalo cada 8 h; ruleta (sin legendarios)
+const GIFT_H = 4, SPIN = 600;         // regalo cada 4 h; ruleta (sin legendarios)
+const WPTS = [5, 3, 2, 1, 0];          // puntos de liga por puesto del día (1.º–5.º)
 const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch {} };
 // cada cambio se guarda aquí y, poco después, en la cuenta (nube)
 let pushT = 0, pushing = false, changeN = 0;
@@ -405,24 +406,30 @@ async function settleTournaments() {
     const best = done.reduce((a, b) => (a.h.rank <= b.h.rank ? a : b));
     const total = done.reduce((a, b) => a + b.c, 0);
     const lines = done.map((d) => `${getShape(d.h.day).w.name} (${fmtDay(d.h.day)}): puesto ${d.h.rank} de ${d.h.total}`).join('<br>');
-    const wins = done.filter((d) => d.h.rank === 1).length;
-    const pts = wins ? `<br><span class="muted">👑 +${wins} punto${wins > 1 ? 's' : ''} en la liga semanal</span>` : '';
+    const wp = done.reduce((a, d) => a + (WPTS[d.h.rank - 1] || 0), 0);
+    const pts = wp ? `<br><span class="muted">👑 +${wp} punto${wp !== 1 ? 's' : ''} en la liga semanal</span>` : '';
     message(best.h.rank <= 3 ? '🏆' : '🏁', best.h.rank <= 3 ? ['¡CAMPEÓN!', '¡SEGUNDO PUESTO!', '¡TERCER PUESTO!'][best.h.rank - 1] : 'MAPA CERRADO', `${lines}<br><br><span class="coin"></span> <b>+${total}</b>${pts}`);
   }
 }
 
 // ---------- liga semanal ----------
-// Tabla de una semana a partir del ganador de cada día (net.week). Solo cuentan los días
-// cerrados; empate a puntos: va delante quien llegó antes a esos puntos.
+// Tabla de una semana a partir de los 5 primeros de cada día (net.week): 1.º 5 puntos,
+// 2.º 3, 3.º 2, 4.º 1, 5.º 0. Solo cuentan los días cerrados. Empate a puntos: más
+// victorias, luego mejores puestos, y si no, quien llegó antes a esos puntos.
+const rowPos = (r) => r.pos || 1;   // por si responde la función vieja (solo el 1.º)
 function weekTable(rows) {
   const t = new Map();
   for (const r of rows) {
     if (!r.closed || !r.player_id) continue;
-    const e = t.get(r.player_id) || { player_id: r.player_id, pts: 0, days: [] };
-    Object.assign(e, { name: r.name, avatar: r.avatar | 0, last: r.day }); e.pts++; e.days.push(r.day);
+    const e = t.get(r.player_id) || { player_id: r.player_id, pts: 0, wins: 0, pos: [0, 0, 0, 0, 0], last: '' };
+    const k = rowPos(r) - 1, p = WPTS[k] || 0;
+    Object.assign(e, { name: r.name, avatar: r.avatar | 0 }); e.pts += p; e.pos[k]++;
+    if (k === 0) e.wins++;
+    if (p > 0 && r.day > e.last) e.last = r.day;
     t.set(r.player_id, e);
   }
-  return [...t.values()].sort((a, b) => b.pts - a.pts || (a.last < b.last ? -1 : a.last > b.last ? 1 : 0));
+  const byPos = (a, b) => { for (let i = 0; i < 5; i++) if (a.pos[i] !== b.pos[i]) return b.pos[i] - a.pos[i]; return 0; };
+  return [...t.values()].sort((a, b) => b.pts - a.pts || byPos(a, b) || (a.last < b.last ? -1 : a.last > b.last ? 1 : 0));
 }
 const fmtWeek = (ws) => { const a = fmtDay(ws), b = fmtDay(weekEnd(ws)); return a.split(' ')[1] === b.split(' ')[1] ? `${a.split(' ')[0]}–${b}` : `${a} – ${b}`; };
 let settling = false;
@@ -445,7 +452,7 @@ async function settleWeeks() {
     if (pool.length) { const v = pool[Math.floor(Math.random() * pool.length)]; store.owned.push(v.id); rec.car = v.id; prize = `<b>${v.name}</b><br><span class="muted">Vehículo legendario · ya está en tu garaje</span>`; }
     else { addCoins(5000); prize = `<span class="coin"></span> <b>+5000</b><br><span class="muted">Ya tenías todos los legendarios</span>`; }
     save(); chime();
-    message('👑', '¡CAMPEÓN DE LA SEMANA!', `Semana ${fmtWeek(ws)} · ${rec.pts} punto${rec.pts > 1 ? 's' : ''}<br><br>${prize}`);
+    message('👑', '¡CAMPEÓN DE LA SEMANA!', `Semana ${fmtWeek(ws)} · ${rec.pts} punto${rec.pts !== 1 ? 's' : ''}<br><br>${prize}`);
   }
 }
 
@@ -750,9 +757,12 @@ function renderDayChips(box, sel, onPick) {
     box.append(b);
   }
 }
+// las esperas que quedaban de cuando el regalo era cada 8 h se acortan a 4 h
+function fixGift() { const m = Date.now() + GIFT_H * 3600 * 1000; if (store.giftAt > m) { store.giftAt = m; saveLocal(); } }
 function updateClock() {
   const s = Math.floor(msToMidnight() / 1000);
   $('tourClock').textContent = `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  fixGift();
   const g = store.giftAt - Date.now();
   $('giftT').textContent = g <= 0 ? '¡Listo!' : `${Math.floor(g / 3600000)}:${String(Math.floor(g / 60000) % 60).padStart(2, '0')}`;
   $('giftDot').classList.toggle('hide', g > 0);
@@ -846,6 +856,7 @@ $('bCont').onclick = () => openHome();
 
 // regalo
 $('bGift').onclick = () => {
+  fixGift();
   const g = store.giftAt - Date.now();
   if (g > 0) { toast(`Próximo regalo en ${Math.floor(g / 3600000)} h ${Math.floor(g / 60000) % 60} min`); return; }
   const n = 150;
@@ -982,7 +993,7 @@ async function openBoard(d) {
   if (!offline && store.pb[id] && !rows.some((r) => r.player_id === store.id)) net.rank(me(), id).then((r) => { if (r && r.rank && boardMode === m) foot.textContent = `Tu puesto: ${r.rank} de ${r.total}`; }).catch(() => {});
 }
 
-// liga semanal: el 1.º de cada día suma un punto; el 1.º de la semana gana un legendario
+// liga semanal: cada día puntúan los 5 primeros (5·3·2·1·0); el 1.º de la semana gana un legendario
 async function openWeek(ws) {
   const m = 'w' + ws, cur = ws === weekStart(day);
   boardMode = m;
@@ -1006,7 +1017,7 @@ async function openWeek(ws) {
   // tira de los 7 días: quién ganó cada uno
   const strip = $('wkStrip'); strip.textContent = '';
   for (let i = 0; i < 7; i++) {
-    const d = addDays(ws, i), r = rows.find((q) => q.day === d);
+    const d = addDays(ws, i), r = rows.find((q) => q.day === d && rowPos(q) === 1);
     const c = document.createElement('div'); c.className = 'wd' + (d === day ? ' now' : '') + (d > day ? ' fut' : '');
     const l = document.createElement('small'); l.textContent = ['D', 'L', 'M', 'X', 'J', 'V', 'S'][new Date(d + 'T12:00:00Z').getUTCDay()] + ' ' + +d.slice(8);
     c.append(l);
@@ -1018,21 +1029,22 @@ async function openWeek(ws) {
   }
   const tab = weekTable(rows);
   list.textContent = '';
-  const live = rows.find((r) => !r.closed && r.player_id);
-  if (live) { const d = document.createElement('div'); d.className = 'live'; d.textContent = `${live.day === day ? 'Hoy' : fmtDay(live.day)} va ganando ${live.name} · +1 punto en juego`; list.append(d); }
-  if (!tab.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = cur ? 'Aún no se ha cerrado ningún día de esta semana. El 1.º de cada día suma un punto.' : 'Nadie ganó ningún día esta semana.'; list.append(e); }
+  const live = rows.find((r) => !r.closed && r.player_id && rowPos(r) === 1);
+  if (live) { const d = document.createElement('div'); d.className = 'live'; d.textContent = `${live.day === day ? 'Hoy' : fmtDay(live.day)} va ganando ${live.name} · en juego 5·3·2·1·0 puntos`; list.append(d); }
+  if (!tab.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = cur ? 'Aún no se ha cerrado ningún día de esta semana. Cada día: 1.º 5 puntos, 2.º 3, 3.º 2, 4.º 1, 5.º 0.' : 'Nadie puntuó esta semana.'; list.append(e); }
   tab.forEach((r, i) => {
     const b = document.createElement('div'); b.className = 'lr' + (r.player_id === store.id ? ' me' : '');
     const ps = document.createElement('span'); ps.className = 'ps'; ps.textContent = i === 0 ? '👑' : i + 1;
     const im = document.createElement('img'); im.className = 'av'; im.src = avatarURL(r.avatar); im.alt = '';
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = r.name;
-    const t = document.createElement('span'); t.className = 't'; t.textContent = `${r.pts} pt${r.pts > 1 ? 's' : ''}`;
+    const t = document.createElement('span'); t.className = 't'; t.textContent = `${r.pts} pt${r.pts !== 1 ? 's' : ''}`;
+    if (r.wins) { const w = document.createElement('small'); w.className = 'muted'; w.textContent = ` ${r.wins}👑`; nm.append(w); }
     b.append(ps, im, nm, t); list.append(b);
   });
   if (cur) {
     const ms = Math.round((Date.parse(weekEnd(ws)) - Date.parse(day)) / 86400000) * 86400000 + msToMidnight();
     const dd = Math.floor(ms / 86400000), hh = Math.floor(ms / 3600000) % 24;
-    foot.textContent = `Termina en ${dd ? dd + ' d ' : ''}${hh} h · el 1.º gana un vehículo legendario`;
+    foot.textContent = `Termina en ${dd ? dd + ' d ' : ''}${hh} h · puntos 5·3·2·1·0 · el 1.º gana un legendario`;
   } else foot.textContent = tab.length ? `Ganador: ${tab[0].name} 👑` : '';
 }
 
@@ -1116,28 +1128,82 @@ $('gAct').onclick = () => {
     addCoins(-v.price); store.owned.push(v.id); store.veh = v.id; save(); chime(); renderGarage(); toast(`¡${v.name} es tuyo!`);
   }
 };
+// Ruleta: cada vehículo que no tienes (sin legendarios) sale con un peso que baja con su
+// precio: (480 / precio)^1,5. Los «solo ruleta» cuentan como 3200, los más raros.
+const spinVal = (v) => (v.price < 0 ? 3200 : Math.max(v.price, 100));
+const spinW = (v) => Math.pow(480 / spinVal(v), 1.5);
+function pickW(pool) {
+  const tot = pool.reduce((a, v) => a + spinW(v), 0);
+  let r = Math.random() * tot;
+  for (const v of pool) if ((r -= spinW(v)) <= 0) return v;
+  return pool[pool.length - 1];
+}
 $('gSpin').onclick = () => {
   if (spinning) return;
   const pool = VEH.filter((v) => !v.leg && !store.owned.includes(v.id));   // los legendarios no salen en la ruleta
   if (!pool.length) { toast('Ya tienes todo lo de la ruleta: te faltan legendarios'); return; }
   if (store.coins < SPIN) { toast(`Necesitas ${price(SPIN)} monedas para la ruleta`); return; }
+  audioInit();
   addCoins(-SPIN); spinning = true; $('gCoins').textContent = store.coins;
-  const win = pool[Math.floor(Math.random() * pool.length)];
-  let n = 0; const total = 18;
-  $('gBot').classList.add('spinning');
-  const tickSpin = () => {
-    gSel = n < total - 1 ? pool[Math.floor(Math.random() * pool.length)].id : win.id;
-    $('gName').textContent = n < total - 1 ? '…' : '';
-    beep(500 + n * 30, 0.05, 0.06);
-    if (++n < total) setTimeout(tickSpin, 50 + n * 9);
-    else {
-      spinning = false; $('gBot').classList.remove('spinning');
-      store.owned.push(win.id); store.veh = win.id; gSel = win.id; save(); chime();
-      renderGarage();
-      message('🎉', '¡NUEVO VEHÍCULO!', `<b>${win.name}</b><br><span class="muted">${CATS.find((c) => c.id === win.cat).name} · ${RARITY[win.rar].name}</span>`);
+  const tot = pool.reduce((a, v) => a + spinW(v), 0);
+  const win = pickW(pool);
+  // el premio se guarda ya, por si se cierra la página a media animación
+  store.owned.push(win.id); store.veh = win.id; save();
+  // probabilidades por rareza
+  const odds = $('spinOdds'); odds.innerHTML = '';
+  for (const r of ['comun', 'raro', 'epico']) {
+    const w = pool.filter((v) => v.rar === r).reduce((a, v) => a + spinW(v), 0);
+    if (!w) continue;
+    const e = document.createElement('b'); e.style.background = RARITY[r].col; e.textContent = `${RARITY[r].name} ${Math.max(1, Math.round((w / tot) * 100))} %`; odds.append(e);
+  }
+  // tira de cartas: relleno al azar con los mismos pesos y el premio en la posición WIN
+  const N = 44, WIN = 38, cards = [];
+  for (let i = 0; i < N; i++) cards.push(i === WIN ? win : pickW(pool));
+  const box = $('spinBox'), cv = $('reelC'), cx = cv.getContext('2d');
+  box.classList.remove('hide');
+  const CW = 112, DUR = 5200, jit = (Math.random() - 0.5) * CW * 0.7;
+  let t0 = 0, lastIdx = -1, done = false, doneAt = 0;
+  const ease = (u) => 1 - Math.pow(1 - u, 4);
+  function draw(now) {
+    if (!t0) t0 = now;
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, w, h);
+    const u = Math.min(1, (now - t0) / DUR);
+    const off = ease(u) * (WIN * CW + jit);          // desplazamiento de la tira (px)
+    const center = w / 2, base = center - CW / 2 - off; // x de la carta 0
+    const idx = Math.floor((off + CW / 2) / CW);       // carta bajo la aguja
+    if (idx !== lastIdx && !done) { lastIdx = idx; beep(420 + (idx % 6) * 40, 0.035, 0.05); }
+    const tm = now / 1000;
+    for (let i = 0; i < N; i++) {
+      const x = base + i * CW;
+      if (x > w || x + CW < 0) continue;
+      const v = cards[i], col = RARITY[v.rar].col, hit = done && i === WIN;
+      cx.fillStyle = 'rgba(255,255,255,.06)'; cx.strokeStyle = col; cx.lineWidth = hit ? 5 : 3;
+      cx.beginPath(); if (cx.roundRect) cx.roundRect(x + 5, 10, CW - 10, h - 20, 12); else cx.rect(x + 5, 10, CW - 10, h - 20); cx.fill(); cx.stroke();
+      cx.globalAlpha = 0.35; cx.fillStyle = col; cx.fillRect(x + 7, h - 34, CW - 14, 22); cx.globalAlpha = 1;
+      cx.save(); cx.translate(x + CW / 2, h / 2 - 12); const sc = hit ? 2.3 + Math.sin(tm * 8) * 0.12 : 2.1; cx.scale(sc, sc);
+      drawVehicle(cx, v, 0, 0, 0, { tm });
+      cx.restore();
+      cx.fillStyle = '#fff'; cx.font = '12px system-ui, sans-serif'; cx.textAlign = 'center';
+      cx.fillText(v.name.length > 14 ? v.name.slice(0, 13) + '…' : v.name, x + CW / 2, h - 18);
     }
-  };
-  tickSpin();
+    // sombreado en los bordes
+    const g1 = cx.createLinearGradient(0, 0, w, 0);
+    g1.addColorStop(0, 'rgba(13,27,51,.9)'); g1.addColorStop(0.22, 'rgba(13,27,51,0)'); g1.addColorStop(0.78, 'rgba(13,27,51,0)'); g1.addColorStop(1, 'rgba(13,27,51,.9)');
+    cx.fillStyle = g1; cx.fillRect(0, 0, w, h);
+    if (u >= 1 && !done) { done = true; doneAt = now; chime(); }
+    if (done && now - doneAt > 1300) { finish(); return; }
+    requestAnimationFrame(draw);
+  }
+  function finish() {
+    box.classList.add('hide');
+    spinning = false; gSel = win.id;
+    renderGarage();
+    const pct = (spinW(win) / tot) * 100;
+    message('🎉', '¡NUEVO VEHÍCULO!', `<b>${win.name}</b><br><span class="muted">${CATS.find((c) => c.id === win.cat).name} · ${RARITY[win.rar].name} · probabilidad ${pct < 1 ? pct.toFixed(1) : Math.round(pct)} %</span>`);
+  }
+  requestAnimationFrame(draw);
 };
 // vista previa animada en el garaje
 const pv = $('gPrev'), pctx = pv.getContext('2d');

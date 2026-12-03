@@ -43,9 +43,9 @@ export async function loadSave(me) {
 export async function putSave(me, data, base, keepalive = false) {
   return rpc('save_progress', { p_id: me.id, p_secret: me.secret, p_data: data, p_base: base | 0 }, keepalive);
 }
-// Ganador de cada día de la semana que empieza en `start` (YYYY-MM-DD)
+// Los 5 primeros de cada día de la semana que empieza en `start` (YYYY-MM-DD), con `pos`
 export async function week(start) {
-  return rpc('week_board', { p_start: start });
+  return rpc('week_top', { p_start: start });
 }
 export async function ghost(track, playerId) {
   const r = await get(`scores?select=name,time_ms,car,avatar,ghost&track=eq.${encodeURIComponent(track)}&player_id=eq.${encodeURIComponent(playerId)}`);

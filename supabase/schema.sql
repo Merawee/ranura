@@ -214,3 +214,21 @@ grant execute on function public.player_rank(text, uuid) to anon, authenticated;
 -- Migración 2026-12-03: los circuitos del día pasan a ser los mapas 1 y 2
 update public.scores set track = 'm1' where track = '2026-12-03-sprint';
 update public.scores set track = 'm2' where track = '2026-12-03-pro';
+
+-- Liga semanal con puntos (2026-12-03): los 5 primeros de cada día (pos 1–5) de una semana.
+-- Solo lectura; el cliente da 5/3/2/1/0 puntos. week_board se queda por compatibilidad.
+create or replace function public.week_top(p_start date)
+returns json language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(json_build_object(
+    'day', d.d, 'closed', (now() at time zone 'Europe/Madrid') >= (d.d + 1) + time '00:15', 'pos', w.pos,
+    'player_id', w.player_id, 'name', coalesce(p.name, w.name), 'avatar', coalesce(p.avatar, w.avatar), 'time_ms', w.time_ms
+  ) order by d.d, w.pos), '[]'::json)
+  from (select (p_start + i)::date as d from generate_series(0, 6) i) d
+  cross join lateral (
+    select s.player_id, s.name, s.avatar, s.time_ms, row_number() over (order by s.time_ms, s.updated_at) as pos
+    from public.scores s where s.track = public.day_track(d.d) order by s.time_ms, s.updated_at limit 5) w
+  left join public.players p on p.id = w.player_id
+  where d.d <= (now() at time zone 'Europe/Madrid')::date
+$$;
+revoke all on function public.week_top(date) from public;
+grant execute on function public.week_top(date) to anon, authenticated;
