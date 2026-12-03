@@ -118,10 +118,13 @@ img.av{border-radius:50%;display:block}
 .center{text-align:center}
 input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px 6px;border-radius:12px;border:3px solid #0c3478;background:#fff;color:var(--ink);outline:none}
 .err{color:#ffb3b3;font-size:14px;min-height:20px;margin-top:4px}
-.avgrid{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin:8px 0;max-height:40vh;overflow-y:auto;padding:2px}
+.avgrid{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin:8px 0;max-height:34vh;overflow-y:auto;padding:2px}
 .avgrid button{border-radius:50%;padding:2px;border:3px solid transparent}
 .avgrid button.sel{border-color:var(--yel)}
 .avgrid img{width:100%;aspect-ratio:1}
+.avtop{display:flex;align-items:center;gap:10px;margin-top:6px}.avtop img{width:64px;height:64px;flex:none}
+#pReg .card{max-height:calc(100% - 8px);overflow-y:auto}
+#pReg.edit .regintro{display:none}
 .avgrid .avh{grid-column:1/-1;font-size:13px;font-weight:700;opacity:.75;text-align:left;margin-top:4px}
 .muted{color:#9fd0ff;font-size:14px}
 /* resultados */
@@ -236,13 +239,13 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 <!-- registro -->
 <div class="panel glass hide" id="pReg">
   <div class="card">
-    <img src="logo.jpg" alt="" width="120" height="120" style="display:block;margin:0 auto 6px;border-radius:22px;box-shadow:0 4px 14px rgba(0,0,0,.35)">
-    <h2 class="center sh" style="font-size:30px">SHIWOTRACE</h2>
-    <p class="center muted" style="margin-bottom:10px">Un dedo: mantén para acelerar, suelta para frenar. Un mapa nuevo cada día.</p>
+    <img class="regintro" src="logo.jpg" alt="" width="120" height="120" style="display:block;margin:0 auto 6px;border-radius:22px;box-shadow:0 4px 14px rgba(0,0,0,.35)">
+    <h2 class="center sh regintro" style="font-size:30px">SHIWOTRACE</h2>
+    <p class="center muted regintro" style="margin-bottom:10px">Un dedo: mantén para acelerar, suelta para frenar. Un mapa nuevo cada día.</p>
     <label class="muted" for="name" id="regLbl">Tu nombre de piloto · si ya tienes cuenta, escribe su nombre y entrarás en ella</label>
     <input type="text" id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Piloto">
     <div class="err" id="regErr"></div>
-    <div class="muted" id="avLbl">Elige casco</div>
+    <div class="avtop" id="avTop"><img class="av" id="avPrev" alt="" width="64" height="64"><div class="muted" id="avLbl">Elige casco</div></div>
     <div class="avgrid" id="avGrid"></div>
     <div class="row" style="margin-top:8px"><button class="bbtn hide" id="bRegBack">VOLVER</button><button class="gbtn" id="bReg" style="font-size:22px">¡A CORRER!</button></div>
     <div class="center" style="margin-top:10px"><button class="tag" id="bLoginMode">¿Ya tienes cuenta? ENTRAR</button></div>
@@ -358,6 +361,6 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 </div>
 
 <div id="toast"></div>
-<script type="module" src="js/main.js?v=20261203w"></script>
+<script type="module" src="js/main.js?v=20261204a"></script>
 </body>
 </html>

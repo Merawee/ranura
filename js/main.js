@@ -1,7 +1,7 @@
 import { buildTrack, worldAt, onBridge, W } from './track.js';
 import { STEP, LAPS, newCar, step, makeBot, simulateBot } from './physics.js';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js';
-import { VEH, CATS, FREE, LEGS, RARITY, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, wheeled } from './vehicles.js?v=20261203n';
+import { VEH, CATS, FREE, LEGS, RARITY, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, wheeled } from './vehicles.js?v=20261204a';
 import * as net from './net.js?v=20261203n';
 import { ROBOTS } from './robots.js?v=20261203q';
 import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks } from './maps.js?v=20261204';
@@ -119,7 +119,7 @@ async function switchAccount(name) {
   if (!r || !r.ok) return r;
   const keep = { secret: store.secret, mute: store.mute };
   // si la cuenta aún no tiene copia en la nube, at = 0: al llegar la de su otro dispositivo, manda esa
-  store = Object.assign({ ...(r.data || {}) }, keep, { id: r.id, name: r.name, avatar: r.avatar | 0, rev: r.rev | 0, dirty: false, pending: false });
+  store = Object.assign({ ...(r.data || {}) }, keep, { id: r.id, name: r.name, avatar: r.data && r.data.avatar != null ? r.data.avatar : r.avatar | 0, rev: r.rev | 0, dirty: false, pending: false });
   if (!r.data) store.at = 0;
   fixStore(); saveLocal();
   return r;
@@ -885,18 +885,36 @@ function openReg(editing = false) {
   regAv = store.avatar;
   loginAsk = null; setLoginMode(false);
   $('bRegBack').classList.toggle('hide', !store.name);
+  $('pReg').classList.toggle('edit', !!store.name);
+  $('avLbl').textContent = store.name ? 'Tu casco · se guarda al tocarlo' : 'Elige casco';
   renderAvGrid();
   showOnly('pReg');
 }
 function renderAvGrid() {
-  const g = $('avGrid'); g.textContent = '';
+  const g = $('avGrid'), top = g.scrollTop; g.textContent = '';
   const D = avDecode(regAv);
+  $('avPrev').src = avatarURL(regAv);
   const head = (t) => { const h = document.createElement('div'); h.className = 'avh'; h.textContent = t; g.append(h); };
-  const add = (id, sel) => { const b = document.createElement('button'); if (sel) b.className = 'sel'; const i = document.createElement('img'); i.className = 'av'; i.src = avatarURL(id); i.alt = ''; b.append(i); b.onclick = () => { regAv = id; renderAvGrid(); }; g.append(b); };
-  head('Color'); for (let c = 0; c < AV_COLORS.length; c++) add(avEncode(c, D.pat, D.acc, D.vis), c === D.col);
-  head('Dibujo'); for (let p = 0; p < AV_PAT_N; p++) add(avEncode(D.col, p, D.acc, D.vis), p === D.pat);
-  head('Color del dibujo'); for (let a = 0; a < AV_ACC.length; a++) add(avEncode(D.col, D.pat, a, D.vis), a === D.acc);
-  head('Visera'); for (let v = 0; v < AV_VIS.length; v++) add(avEncode(D.col, D.pat, D.acc, v), v === D.vis);
+  const add = (id, sel, tip) => {
+    const b = document.createElement('button'); if (sel) b.className = 'sel'; if (tip) b.title = tip;
+    const i = document.createElement('img'); i.className = 'av'; i.src = avatarURL(id); i.alt = ''; b.append(i);
+    b.onclick = () => pickAv(id); g.append(b);
+  };
+  head('Color'); for (let c = 0; c < AV_COLORS.length; c++) add(avEncode(c, D.pat, D.acc, D.vis, D.stk), c === D.col);
+  head('Dibujo'); for (let p = 0; p < AV_PAT_N; p++) add(avEncode(D.col, p, D.acc, D.vis, D.stk), p === D.pat);
+  head('Color del dibujo'); for (let a = 0; a < AV_ACC.length; a++) add(avEncode(D.col, D.pat, a, D.vis, D.stk), a === D.acc);
+  head('Visera'); for (let v = 0; v < AV_VIS.length; v++) add(avEncode(D.col, D.pat, D.acc, v, D.stk), v === D.vis);
+  head('Pegatina'); for (let k = 0; k < AV_STK.length; k++) add(avEncode(D.col, D.pat, D.acc, D.vis, k), k === D.stk, AV_STK[k]);
+  g.scrollTop = top;   // que no salte arriba al elegir
+}
+// Con cuenta ya creada, el casco se guarda al momento (perfil local, nube y tabla de jugadores).
+let avRegT = 0;
+function pickAv(id) {
+  regAv = id; renderAvGrid();
+  if (!store.name || loginMode) return;
+  store.avatar = id; save();
+  clearTimeout(avRegT);
+  avRegT = setTimeout(() => { if (net.online) net.register(me(), store.name, store.avatar).catch(() => { store.pending = true; }); }, 800);
 }
 const NAME_RE = /^[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ _.\-]{3,16}$/;
 let loginAsk = null;   // nombre de una cuenta existente que se ha ofrecido abrir
@@ -907,7 +925,7 @@ function setLoginMode(on) {
   $('regErr').textContent = '';
   $('regLbl').textContent = on ? 'Escribe el nombre de la cuenta en la que quieres entrar'
     : store.name ? 'Tu nombre de piloto · para entrar en otra cuenta, pulsa abajo' : 'Tu nombre de piloto · si ya tienes cuenta, pulsa abajo para entrar';
-  $('avLbl').classList.toggle('hide', on); $('avGrid').classList.toggle('hide', on);
+  $('avTop').classList.toggle('hide', on); $('avGrid').classList.toggle('hide', on);
   $('bLoginMode').textContent = on ? (store.name ? '← Cambiar nombre o casco' : '← Crear cuenta nueva') : store.name ? 'ENTRAR EN OTRA CUENTA' : '¿Ya tienes cuenta? ENTRAR';
   $('name').value = on ? '' : store.name || '';
   regLabel();

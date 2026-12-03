@@ -324,7 +324,8 @@ export function drawVehicle(ctx, veh, x, y, ang, opts = {}) {
 // ---------- avatares (casco visto de frente) ----------
 export const AV_COLORS = ['#e63946', '#2667ff', '#ffbe0b', '#2ec4a0', '#ff7b1c', '#7b3fe4', '#ff5d8f', '#1b1b1b', '#f1f1f1', '#06d6a0', '#8d99ae', '#00b4d8',
   '#a7c957', '#c77dff', '#ffd6a5', '#40916c', '#6a040f', '#f72585',   // 12–17: añadidos el 2026-12-03
-  '#3d348b', '#bc6c25', '#90e0ef', '#ffafcc', '#386641', '#ffd60a'];   // 18–23
+  '#3d348b', '#bc6c25', '#90e0ef', '#ffafcc', '#386641', '#ffd60a',   // 18–23
+  '#ff4d6d', '#4361ee', '#4cc9f0', '#80ed99', '#fb5607', '#8338ec', '#b5838d', '#e9c46a'];   // 24–31
 export const AV_PAT = 6;            // dibujos originales
 export const AV_PATS = 12;          // 6 originales + 6 nuevos
 const AV_OLD = 12 * AV_PAT;         // ids 0–71: 12 colores × 6 dibujos (no cambian)
@@ -336,27 +337,53 @@ export function avId(col, pat) { if (col >= 12) return AV_OLD + 72 + (col - 12) 
 // Casco completo (2026-12-03, a petición del usuario): color × dibujo × color del dibujo × visera.
 // Ids < 256: los de antes (se ven igual). Ids >= 256: id = 256 + ((col·18 + dibujo)·12 + acento)·6 + visera.
 // Cabe en smallint (máx. 31 359). Acento 0 = automático (como antes), visera 0 = oscura (como antes).
-export const AV_PAT_N = 18;
-export const AV_ACC = [null, '#ffffff', '#1b1b1b', '#ffd23f', '#e63946', '#2667ff', '#2ec4a0', '#ff7b1c', '#7b3fe4', '#ff5d8f', '#00b4d8', '#d4af37'];
-export const AV_VIS = ['#1d2433', '#d4af37', '#b8c4d0', '#c1121f', '#1e4fd8', '#1a8f6a'];
-const AV_NEW = 256;
+export const AV_PAT_N = 26;
+export const AV_ACC = [null, '#ffffff', '#1b1b1b', '#ffd23f', '#e63946', '#2667ff', '#2ec4a0', '#ff7b1c', '#7b3fe4', '#ff5d8f', '#00b4d8', '#d4af37',
+  '#c0c0c0', '#80ed99', '#ff4d6d', '#14213d'];
+export const AV_VIS = ['#1d2433', '#d4af37', '#b8c4d0', '#c1121f', '#1e4fd8', '#1a8f6a', '#ff7b1c', '#7b3fe4', '#f72585', '#050505'];
+// Pegatinas (2026-12-04): 0 nada, 1 estrella, 2 rayo, 3 corazón, 4 corona, 5 dorsal 7, 6 cuernos, 7 orejas, 8 alas, 9 antena
+export const AV_STK = ['Nada', 'Estrella', 'Rayo', 'Corazón', 'Corona', 'Dorsal', 'Cuernos', 'Orejas', 'Alas', 'Antena'];
+// v1 (2026-12-03): 256 + ((col·18 + dibujo)·12 + acento)·6 + visera, hasta 31 359. No cambiar: hay perfiles guardados así.
+// v2 (2026-12-04): 40 000 + (((col·26 + dibujo)·16 + acento)·10 + visera)·10 + pegatina. Necesita avatar integer en la BD.
+const V1 = 256, V2 = 40000;
 export function avDecode(id) {
-  id = id | 0;
-  if (id >= AV_NEW) {
-    let r = id - AV_NEW; const vis = r % AV_VIS.length; r = Math.floor(r / AV_VIS.length);
-    const acc = r % AV_ACC.length; r = Math.floor(r / AV_ACC.length);
-    return { col: Math.floor(r / AV_PAT_N) % AV_COLORS.length, pat: r % AV_PAT_N, acc, vis };
+  id = Math.floor(Number(id) || 0);
+  if (id >= V2) {
+    let r = id - V2; const stk = r % 10; r = Math.floor(r / 10);
+    const vis = r % 10; r = Math.floor(r / 10);
+    const acc = r % 16; r = Math.floor(r / 16);
+    return { col: Math.floor(r / 26) % AV_COLORS.length, pat: r % 26, acc, vis, stk };
+  }
+  if (id >= V1 && id < V1 + 24 * 18 * 12 * 6) {
+    let r = id - V1; const vis = r % 6; r = Math.floor(r / 6);
+    const acc = r % 12; r = Math.floor(r / 12);
+    return { col: Math.floor(r / 18), pat: r % 18, acc, vis, stk: 0 };
   }
   id = ((id % AV_N) + AV_N) % AV_N;
-  return { col: avCol(id), pat: avPat(id), acc: 0, vis: 0 };
+  return { col: avCol(id), pat: avPat(id), acc: 0, vis: 0, stk: 0 };
 }
-export function avEncode(col, pat, acc = 0, vis = 0) {
-  if (!acc && !vis && col < 18 && pat < AV_PATS) return avId(col, pat);   // los de siempre: id viejo
-  return AV_NEW + ((col * AV_PAT_N + pat) * AV_ACC.length + acc) * AV_VIS.length + vis;
+export function avEncode(col, pat, acc = 0, vis = 0, stk = 0) {
+  if (!acc && !vis && !stk && col < 18 && pat < AV_PATS) return avId(col, pat);   // los de siempre: id viejo
+  if (!stk && col < 24 && pat < 18 && acc < 12 && vis < 6) return V1 + ((col * 18 + pat) * 12 + acc) * 6 + vis;
+  return V2 + ((((col * 26 + pat) * 16 + acc) * 10 + vis) * 10) + stk;
+}
+function avSticker(x, k, acc, col) {
+  const star = (a, b, r1, r2) => { x.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? r2 : r1, t = -Math.PI / 2 + i * Math.PI / 5; x.lineTo(a + r * Math.cos(t), b + r * Math.sin(t)); } x.closePath(); x.fill(); x.stroke(); };
+  x.save(); x.lineWidth = 1.5; x.strokeStyle = 'rgba(0,0,0,.45)'; x.fillStyle = acc;
+  if (k === 1) star(46, 50, 7, 3);
+  if (k === 2) { x.beginPath(); x.moveTo(48, 42); x.lineTo(40, 52); x.lineTo(45, 52); x.lineTo(42, 60); x.lineTo(51, 48); x.lineTo(46, 48); x.closePath(); x.fill(); x.stroke(); }
+  if (k === 3) { x.fillStyle = '#ff2d55'; x.beginPath(); x.moveTo(46, 58); x.bezierCurveTo(36, 50, 40, 42, 46, 47); x.bezierCurveTo(52, 42, 56, 50, 46, 58); x.fill(); x.stroke(); }
+  if (k === 4) { x.fillStyle = '#ffd23f'; x.beginPath(); x.moveTo(20, 9); x.lineTo(22, 0); x.lineTo(27, 6); x.lineTo(32, -1); x.lineTo(37, 6); x.lineTo(42, 0); x.lineTo(44, 9); x.closePath(); x.fill(); x.stroke(); }
+  if (k === 5) { x.fillStyle = '#ffffff'; x.beginPath(); x.arc(46, 51, 8, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#1b1b1b'; x.font = 'bold 12px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('7', 46, 52); }
+  if (k === 6) { x.fillStyle = '#f1e3c6'; for (const s of [-1, 1]) { x.beginPath(); x.moveTo(32 + s * 12, 10); x.quadraticCurveTo(32 + s * 26, 4, 32 + s * 24, -2); x.quadraticCurveTo(32 + s * 18, 6, 32 + s * 6, 7); x.closePath(); x.fill(); x.stroke(); } }
+  if (k === 7) for (const s of [-1, 1]) { x.fillStyle = col; x.beginPath(); x.moveTo(32 + s * 8, 7); x.lineTo(32 + s * 20, -1); x.lineTo(32 + s * 22, 14); x.closePath(); x.fill(); x.stroke(); x.fillStyle = '#ff9ebb'; x.beginPath(); x.moveTo(32 + s * 12, 8); x.lineTo(32 + s * 19, 3); x.lineTo(32 + s * 20, 11); x.closePath(); x.fill(); }
+  if (k === 8) { x.fillStyle = '#ffffff'; for (const s of [-1, 1]) { x.beginPath(); x.moveTo(32 + s * 27, 30); x.quadraticCurveTo(32 + s * 36, 16, 32 + s * 31, 8); x.quadraticCurveTo(32 + s * 30, 20, 32 + s * 24, 24); x.closePath(); x.fill(); x.stroke(); } }
+  if (k === 9) { x.strokeStyle = '#333'; x.lineWidth = 2; x.beginPath(); x.moveTo(40, 8); x.lineTo(48, -2); x.stroke(); x.fillStyle = '#ff2d55'; x.beginPath(); x.arc(48, -1, 3.5, 0, 7); x.fill(); }
+  x.restore();
 }
 const avCache = new Map();
 export function avatarURL(id) {
-  id = id | 0;
+  id = Math.floor(Number(id) || 0);
   if (avCache.has(id)) return avCache.get(id);
   const D = avDecode(id);
   const c = document.createElement('canvas'); c.width = c.height = 96;
@@ -383,6 +410,14 @@ export function avatarURL(id) {
   if (pat === 15) { x.beginPath(); x.moveTo(0, 14); for (let i = 0; i <= 8; i++) x.lineTo(i * 8, i % 2 ? 6 : 14); x.lineTo(64, 20); for (let i = 8; i >= 0; i--) x.lineTo(i * 8, i % 2 ? 12 : 20); x.closePath(); x.fill(); }
   if (pat === 16) { x.beginPath(); x.arc(32, 15, 11, 0, 7); x.fill(); x.fillStyle = col; x.beginPath(); x.arc(37, 12, 10, 0, 7); x.fill(); }
   if (pat === 17) { x.fillRect(28, 0, 8, 64); x.fillRect(0, 12, 64, 8); }
+  if (pat === 18) { x.beginPath(); x.moveTo(32, 2); x.lineTo(44, 14); x.lineTo(32, 26); x.lineTo(20, 14); x.closePath(); x.fill(); }
+  if (pat === 19) for (let y = 4; y < 64; y += 10) x.fillRect(0, y, 64, 4);
+  if (pat === 20) for (const [a, b] of [[16, 16], [32, 9], [48, 16]]) { x.beginPath(); for (let k = 0; k < 10; k++) { const r = k % 2 ? 2.5 : 6, t = -Math.PI / 2 + k * Math.PI / 5; x.lineTo(a + r * Math.cos(t), b + r * Math.sin(t)); } x.closePath(); x.fill(); }
+  if (pat === 21) { x.beginPath(); x.moveTo(0, 0); x.lineTo(22, 32); x.lineTo(0, 64); x.closePath(); x.fill(); x.beginPath(); x.moveTo(64, 0); x.lineTo(42, 32); x.lineTo(64, 64); x.closePath(); x.fill(); }
+  if (pat === 22) { for (let i = 0; i < 64; i += 10) { x.fillRect(i, 0, 2, 64); x.fillRect(0, i, 64, 2); } }
+  if (pat === 23) x.fillRect(0, 0, 64, 22);
+  if (pat === 24) for (const [a, b] of [[14, 12], [30, 6], [46, 12], [22, 20], [40, 20]]) { x.beginPath(); x.moveTo(a, b - 6); x.quadraticCurveTo(a + 5, b + 2, a, b + 4); x.quadraticCurveTo(a - 5, b + 2, a, b - 6); x.fill(); }
+  if (pat === 25) for (const d of [-12, 12]) { x.beginPath(); x.moveTo(34 + d, 0); x.lineTo(24 + d, 16); x.lineTo(31 + d, 16); x.lineTo(26 + d, 30); x.lineTo(38 + d, 12); x.lineTo(31 + d, 12); x.closePath(); x.fill(); }
   x.restore();
   x.fillStyle = 'rgba(0,0,0,.18)'; x.beginPath(); x.arc(32, 33, 28, 0.2, Math.PI - 0.2); x.fill();
   // visera
@@ -390,5 +425,6 @@ export function avatarURL(id) {
   x.fillStyle = 'rgba(140,200,255,.55)'; x.beginPath(); x.moveTo(14, 31); x.quadraticCurveTo(24, 27, 30, 27); x.lineTo(28, 31); x.quadraticCurveTo(20, 32, 15, 35); x.closePath(); x.fill();
   x.fillStyle = 'rgba(255,255,255,.35)'; x.beginPath(); x.ellipse(22, 15, 8, 4, -0.5, 0, 7); x.fill();
   x.strokeStyle = 'rgba(0,0,0,.25)'; x.lineWidth = 2; x.beginPath(); x.arc(32, 33, 28, 0, 7); x.stroke();
+  if (D.stk) avSticker(x, D.stk, D.acc ? AV_ACC[D.acc] : '#ffd23f', col);
   const u = c.toDataURL(); avCache.set(id, u); return u;
 }
