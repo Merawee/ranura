@@ -861,7 +861,7 @@ function openReg(editing = false) {
   $('name').value = store.name || '';
   $('regErr').textContent = '';
   regAv = store.avatar;
-  loginAsk = null; regLabel();
+  loginAsk = null; setLoginMode(false);
   $('bRegBack').classList.toggle('hide', !store.name);
   renderAvGrid();
   showOnly('pReg');
@@ -875,13 +875,38 @@ function renderAvGrid() {
 }
 const NAME_RE = /^[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ _.\-]{3,16}$/;
 let loginAsk = null;   // nombre de una cuenta existente que se ha ofrecido abrir
-const regLabel = () => { $('bReg').textContent = store.name ? 'GUARDAR' : '¡A CORRER!'; };
+let loginMode = false;  // panel en modo «entrar en una cuenta que ya existe»
+const regLabel = () => { $('bReg').textContent = loginMode ? 'ENTRAR' : store.name ? 'GUARDAR' : '¡A CORRER!'; };
+function setLoginMode(on) {
+  loginMode = on; loginAsk = null;
+  $('regErr').textContent = '';
+  $('regLbl').textContent = on ? 'Escribe el nombre de la cuenta en la que quieres entrar'
+    : store.name ? 'Tu nombre de piloto · para entrar en otra cuenta, pulsa abajo' : 'Tu nombre de piloto · si ya tienes cuenta, pulsa abajo para entrar';
+  $('avLbl').classList.toggle('hide', on); $('avGrid').classList.toggle('hide', on);
+  $('bLoginMode').textContent = on ? (store.name ? '← Cambiar nombre o casco' : '← Crear cuenta nueva') : store.name ? 'ENTRAR EN OTRA CUENTA' : '¿Ya tienes cuenta? ENTRAR';
+  $('name').value = on ? '' : store.name || '';
+  regLabel();
+}
+$('bLoginMode').onclick = () => setLoginMode(!loginMode);
+async function doLogin(name) {
+  const l = await switchAccount(name);
+  if (!l || !l.ok) { $('regErr').textContent = l && l.error === 'none' ? `No existe ninguna cuenta «${name}».` : 'No se pudo entrar en esa cuenta. Prueba otra vez.'; return false; }
+  loginAsk = null; loginMode = false; board.clear(); openHome();
+  message('👋', `¡HOLA, ${store.name.toUpperCase()}!`, `Has entrado en tu cuenta.<br><span class="coin"></span> <b>${store.coins}</b> · 🚗 <b>${store.owned.length}</b> vehículos`);
+  return true;
+}
 $('bReg').onclick = async () => {
   audioInit();
   const name = $('name').value.trim().replace(/\s+/g, ' ');
   if (!NAME_RE.test(name)) { $('regErr').textContent = 'De 3 a 16 caracteres: letras, números, espacio, _ . -'; return; }
   const btn = $('bReg'); btn.disabled = true;
   try {
+    if (loginMode) {
+      if (store.name && name.toLowerCase() === store.name.toLowerCase()) { $('regErr').textContent = 'Ya estás en esa cuenta.'; return; }
+      if (!net.online) { $('regErr').textContent = 'Para entrar en una cuenta hace falta conexión.'; return; }
+      try { await doLogin(name); } catch { $('regErr').textContent = 'Sin conexión. Prueba otra vez.'; }
+      return;
+    }
     if (net.online) {
       try {
         const r = await net.register(me(), name, regAv);
@@ -892,11 +917,7 @@ $('bReg').onclick = async () => {
             $('regErr').textContent = `Ya existe la cuenta «${name}». Si es tuya, pulsa ENTRAR y recuperarás su progreso.`;
             $('bReg').textContent = 'ENTRAR'; return;
           }
-          const l = await switchAccount(name);
-          if (!l || !l.ok) { $('regErr').textContent = 'No se pudo entrar en esa cuenta. Prueba otra vez.'; return; }
-          loginAsk = null; board.clear(); openHome();
-          message('👋', `¡HOLA, ${store.name.toUpperCase()}!`, `Has entrado en tu cuenta.<br><span class="coin"></span> <b>${store.coins}</b> · 🚗 <b>${store.owned.length}</b> vehículos`);
-          return;
+          await doLogin(name); return;
         }
         if (!r.ok) { $('regErr').textContent = 'Nombre no válido.'; return; }
       } catch { toast('Sin conexión: se registrará cuando vuelva la red'); store.pending = true; }

@@ -228,12 +228,13 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
     <img src="logo.jpg" alt="" width="120" height="120" style="display:block;margin:0 auto 6px;border-radius:22px;box-shadow:0 4px 14px rgba(0,0,0,.35)">
     <h2 class="center sh" style="font-size:30px">SHIWOTRACE</h2>
     <p class="center muted" style="margin-bottom:10px">Un dedo: mantén para acelerar, suelta para frenar. Un mapa nuevo cada día.</p>
-    <label class="muted" for="name">Tu nombre de piloto · si ya tienes cuenta, escribe su nombre y entrarás en ella</label>
+    <label class="muted" for="name" id="regLbl">Tu nombre de piloto · si ya tienes cuenta, escribe su nombre y entrarás en ella</label>
     <input type="text" id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Piloto">
     <div class="err" id="regErr"></div>
-    <div class="muted">Elige casco</div>
+    <div class="muted" id="avLbl">Elige casco</div>
     <div class="avgrid" id="avGrid"></div>
     <div class="row" style="margin-top:8px"><button class="bbtn hide" id="bRegBack">VOLVER</button><button class="gbtn" id="bReg" style="font-size:22px">¡A CORRER!</button></div>
+    <div class="center" style="margin-top:10px"><button class="tag" id="bLoginMode">¿Ya tienes cuenta? ENTRAR</button></div>
   </div>
 </div>
 
@@ -337,6 +338,6 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 </div>
 
 <div id="toast"></div>
-<script type="module" src="js/main.js?v=20261203i"></script>
+<script type="module" src="js/main.js?v=20261203j"></script>
 </body>
 </html>
