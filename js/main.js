@@ -113,8 +113,8 @@ function noise(dur = 0.35, vol = 0.25) {
   const s = ac.createBufferSource(), g = ac.createGain(); g.gain.value = vol;
   s.buffer = b; s.connect(g); g.connect(ac.destination); s.start();
 }
-// Sonidos propios: si existe el archivo se usa; si no, el sonido sintetizado de siempre
-const CLIPS = { crash: 'sonidos/descarrilar.mp3', win: 'sonidos/meta.mp3' }, clipBuf = {}, clipNow = {};
+// Sonido de celebración al cruzar la meta final (si no carga, suena el sintetizado)
+const CLIPS = { win: 'sonidos/meta.mp3' }, clipBuf = {}, clipNow = {};
 function loadClips() {
   for (const [k, url] of Object.entries(CLIPS)) {
     fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null))
@@ -188,7 +188,7 @@ function tick() {
   const r = step(T, car, throttle);
   ticks++;
   if (ticks === 240) lights = 0;
-  if (r === 'crash') { car.bridge = onBridge(T, car.s); if (!clip('crash')) noise(); buzz(60); banner('¡FUERA!', 800); }
+  if (r === 'crash') { car.bridge = onBridge(T, car.s); noise(); buzz(60); banner('¡FUERA!', 800); }
   const lap = Math.floor(car.s / T.L);
   if (lap > lapBefore) {
     const f = (lap * T.L - prevCar.s) / Math.max(1e-6, car.s - prevCar.s);

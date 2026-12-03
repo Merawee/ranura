@@ -29,6 +29,7 @@ Es un juego original, inspirado en la mecánica de "Race Time" (PeopleFun, ya ce
 - Supabase: proyecto propio "ranura" (ref nphijuaqzhuhkxcqlgxx, org Mera), contraseña de la BD en `.env.local`. No mezclar con otros proyectos (instrucción del usuario). Se pausó aiddocs para liberar la plaza gratis.
 
 ## Estado (2026-12-03)
+- 2026-12-03: al cruzar la meta final suena `sonidos/meta.mp3` ("HUS HUS HUS" recortado del TikTok del usuario; al descarrilar se queda el ruido sintetizado, decisión del usuario).
 - 2026-12-03: el coche va siempre por el carril central y vuelve a él tras derrapar (antes parecía cambiar de carril solo). Mapas fijos con clasificación permanente, esquema aplicado.
 - Versión 2 publicada el 2026-12-03 (commit b842d41) con el esquema nuevo aplicado. Probada en local y en la web publicada contra el Supabase real (registro, envío y tabla). Los datos de prueba `Zz*` están borrados.
 - Pendiente: que el usuario la pruebe en su móvil y ajustar el tacto (parámetros en `P` de `js/physics.js`) y los umbrales de medalla (`th3`/`th2` en `getT`).

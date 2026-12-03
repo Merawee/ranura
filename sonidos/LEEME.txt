@@ -1,3 +1,2 @@
-Sonidos propios del juego (opcionales). Si falta un archivo, suena el sonido sintetizado de siempre.
-- descarrilar.mp3: suena cada vez que el coche se sale de la pista.
-- meta.mp3: suena al cruzar la meta final de la carrera.
+meta.mp3: celebración al cruzar la meta final ("HUS HUS HUS", recortado de un TikTok que pasó el usuario, sin la voz del principio ni del final).
+Si falta, suena el pitido sintetizado de siempre.
