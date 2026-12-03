@@ -33,6 +33,33 @@ revoke all on public.players from anon, authenticated;
 create or replace function public._hash(p text) returns text language sql immutable
 set search_path = public, extensions as $$ select encode(extensions.digest(p, 'sha256'), 'hex') $$;
 
+-- Cuentas (2026-12-03): se entra con solo el nombre (decisión del usuario: sin contraseña).
+-- Cada dispositivo que entra en una cuenta añade su secreto a player_keys; el progreso
+-- (monedas, garaje, XP…) se guarda en saves.data con un número de revisión.
+create table if not exists public.player_keys (
+  player_id uuid not null references public.players(id) on delete cascade,
+  secret_hash text not null,
+  created_at timestamptz not null default now(),
+  primary key (player_id, secret_hash)
+);
+create table if not exists public.saves (
+  player_id uuid primary key references public.players(id) on delete cascade,
+  data jsonb not null,
+  rev integer not null default 0,
+  updated_at timestamptz not null default now()
+);
+alter table public.player_keys enable row level security;   -- sin políticas: solo por RPC
+alter table public.saves enable row level security;
+revoke all on public.player_keys from anon, authenticated;
+revoke all on public.saves from anon, authenticated;
+
+-- ¿Este secreto vale para este jugador? (el del registro o el de cualquier dispositivo que entró)
+create or replace function public._auth(p_id uuid, p_secret text) returns boolean language sql stable security definer
+set search_path = public, extensions as $$
+  select exists (select 1 from public.players where id = p_id and secret_hash = public._hash(coalesce(p_secret, '')))
+      or exists (select 1 from public.player_keys where player_id = p_id and secret_hash = public._hash(coalesce(p_secret, '')))
+$$;
+
 drop function if exists public.register_player(uuid, text, text);
 drop function if exists public.submit_score(uuid, text, text, integer, integer, jsonb);
 
@@ -50,7 +77,7 @@ begin
     return json_build_object('ok', false, 'error', 'taken');
   end if;
   if v.id is not null then
-    if v.secret_hash <> public._hash(p_secret) then return json_build_object('ok', false, 'error', 'auth'); end if;
+    if not public._auth(p_id, p_secret) then return json_build_object('ok', false, 'error', 'auth'); end if;
     update public.players set name = p_name, avatar = greatest(0, least(coalesce(p_avatar, 0), 255)) where id = p_id;
     update public.scores set name = p_name, avatar = greatest(0, least(coalesce(p_avatar, 0), 255)) where player_id = p_id;
   else
@@ -85,7 +112,7 @@ declare v public.players;
 begin
   select * into v from public.players where id = p_id;
   if not found then return json_build_object('ok', false, 'error', 'noplayer'); end if;
-  if v.secret_hash <> public._hash(p_secret) then return json_build_object('ok', false, 'error', 'auth'); end if;
+  if not public._auth(p_id, p_secret) then return json_build_object('ok', false, 'error', 'auth'); end if;
   -- solo el mapa del día (hora de España); 15 min de margen tras medianoche para quien iba corriendo
   if p_track <> public.day_track((now() at time zone 'Europe/Madrid')::date)
      and not (p_track = public.day_track((now() at time zone 'Europe/Madrid')::date - 1)
@@ -122,6 +149,59 @@ returns json language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.week_board(date) from public;
 grant execute on function public.week_board(date) to anon, authenticated;
+
+-- Entrar en una cuenta existente con solo su nombre: el dispositivo queda autorizado
+create or replace function public.login_by_name(p_name text, p_secret text)
+returns json language plpgsql security definer set search_path = public, extensions as $$
+declare v public.players; s public.saves;
+begin
+  if length(coalesce(p_secret, '')) < 32 then return json_build_object('ok', false, 'error', 'invalid'); end if;
+  select * into v from public.players where lower(name) = lower(btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')));
+  if not found then return json_build_object('ok', false, 'error', 'none'); end if;
+  insert into public.player_keys (player_id, secret_hash) values (v.id, public._hash(p_secret)) on conflict do nothing;
+  -- como mucho 50 dispositivos por cuenta: se olvidan los más antiguos
+  delete from public.player_keys k where k.player_id = v.id and k.secret_hash not in
+    (select secret_hash from public.player_keys where player_id = v.id order by created_at desc limit 50);
+  select * into s from public.saves where player_id = v.id;
+  return json_build_object('ok', true, 'id', v.id, 'name', v.name, 'avatar', v.avatar, 'data', s.data, 'rev', coalesce(s.rev, 0));
+end $$;
+
+create or replace function public.load_progress(p_id uuid, p_secret text)
+returns json language plpgsql stable security definer set search_path = public, extensions as $$
+declare s public.saves;
+begin
+  if not exists (select 1 from public.players where id = p_id) then return json_build_object('ok', false, 'error', 'noplayer'); end if;
+  if not public._auth(p_id, p_secret) then return json_build_object('ok', false, 'error', 'auth'); end if;
+  select * into s from public.saves where player_id = p_id;
+  return json_build_object('ok', true, 'data', s.data, 'rev', coalesce(s.rev, 0));
+end $$;
+
+-- Guarda el progreso solo si parte de la última revisión; si no, devuelve la del servidor para mezclar
+create or replace function public.save_progress(p_id uuid, p_secret text, p_data jsonb, p_base integer)
+returns json language plpgsql security definer set search_path = public, extensions as $$
+declare s public.saves;
+begin
+  if not exists (select 1 from public.players where id = p_id) then return json_build_object('ok', false, 'error', 'noplayer'); end if;
+  if not public._auth(p_id, p_secret) then return json_build_object('ok', false, 'error', 'auth'); end if;
+  if p_data is null or jsonb_typeof(p_data) <> 'object' or length(p_data::text) > 400000 then
+    return json_build_object('ok', false, 'error', 'size');
+  end if;
+  select * into s from public.saves where player_id = p_id for update;
+  if found and s.rev > coalesce(p_base, 0) then
+    return json_build_object('ok', false, 'error', 'conflict', 'data', s.data, 'rev', s.rev);
+  end if;
+  insert into public.saves (player_id, data, rev, updated_at) values (p_id, p_data, coalesce(s.rev, 0) + 1, now())
+  on conflict (player_id) do update set data = excluded.data, rev = excluded.rev, updated_at = now();
+  return json_build_object('ok', true, 'rev', coalesce(s.rev, 0) + 1);
+end $$;
+
+revoke all on function public._auth(uuid, text) from public, anon, authenticated;
+revoke all on function public.login_by_name(text, text) from public;
+revoke all on function public.load_progress(uuid, text) from public;
+revoke all on function public.save_progress(uuid, text, jsonb, integer) from public;
+grant execute on function public.login_by_name(text, text) to anon, authenticated;
+grant execute on function public.load_progress(uuid, text) to anon, authenticated;
+grant execute on function public.save_progress(uuid, text, jsonb, integer) to anon, authenticated;
 
 revoke all on function public.register_player(uuid, text, text, integer) from public;
 revoke all on function public.submit_score(uuid, text, text, integer, integer, integer, jsonb) from public;

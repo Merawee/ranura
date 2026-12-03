@@ -17,24 +17,112 @@ if (!store.id) {
   const old = load('ranura.v1');
   if (old && old.id) Object.assign(store, { id: old.id, secret: old.secret, name: old.name, mute: !!old.mute, races: old.races | 0 });
 }
-store.id ||= uuid();
-store.secret ||= uuid() + uuid();
-store.avatar ??= Math.floor(Math.random() * AV_COLORS.length) * AV_PAT;
-store.veh ??= 0; store.owned ||= [...FREE]; store.coins ??= 150; store.xp ??= 0; store.races ??= 0; store.mute ??= false;
-store.pb ||= {}; store.hist ||= {}; store.meds ||= [0, 0, 0]; store.cups ||= [0, 0, 0]; store.giftAt ??= 0;
-store.weeks ||= {}; store.weekWins ??= 0;   // liga semanal: semanas ya cerradas y semanas ganadas
-// historial: cada entrada lleva su día. m1 es el 3 de diciembre; los mapas fijos m2–m6
-// de la versión anterior se quedan guardados pero ya no cuentan para copas.
-if (store.hist.m1) store.hist.m1.day ||= START;
-for (const [k, h] of Object.entries(store.hist)) if (!h.day) h.final = true;
-// los fantasmas de días pasados ocupan espacio: se guardan los de las últimas dos semanas
-{ const keep = new Set([today(), ...pastDays(14)].map(trackId)); for (const k of Object.keys(store.pb)) if (/^(m1|d\d{8})$/.test(k) && !keep.has(k)) delete store.pb[k]; }
-delete store.map; delete store.mode;
+// valores por defecto y migraciones (también al entrar en otra cuenta o al bajar la de la nube)
+function fixStore() {
+  store.id ||= uuid();
+  store.secret ||= uuid() + uuid();
+  store.avatar ??= Math.floor(Math.random() * AV_COLORS.length) * AV_PAT;
+  store.veh ??= 0; store.owned ||= [...FREE]; store.coins ??= 150; store.xp ??= 0; store.races ??= 0; store.mute ??= false;
+  store.pb ||= {}; store.hist ||= {}; store.meds ||= [0, 0, 0]; store.cups ||= [0, 0, 0]; store.giftAt ??= 0;
+  store.weeks ||= {}; store.weekWins ??= 0;   // liga semanal: semanas ya cerradas y semanas ganadas
+  if (!store.owned.includes(store.veh)) store.veh = store.owned[0] ?? 0;
+  // historial: cada entrada lleva su día. m1 es el 3 de diciembre; los mapas fijos m2–m6
+  // de la versión anterior se quedan guardados pero ya no cuentan para copas.
+  if (store.hist.m1) store.hist.m1.day ||= START;
+  for (const [k, h] of Object.entries(store.hist)) if (!h.day) h.final = true;
+  // los fantasmas de días pasados ocupan espacio: se guardan los de las últimas dos semanas
+  { const keep = new Set([today(), ...pastDays(14)].map(trackId)); for (const k of Object.keys(store.pb)) if (/^(m1|d\d{8})$/.test(k) && !keep.has(k)) delete store.pb[k]; }
+  delete store.map; delete store.mode;
+}
+fixStore();
 const GIFT_H = 8, SPIN = 1000;        // regalo cada 8 h; ruleta (sin legendarios)
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch {} };
-save();
+const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch {} };
+// cada cambio se guarda aquí y, poco después, en la cuenta (nube)
+let pushT = 0, pushing = false, changeN = 0;
+const save = () => { store.at = Date.now(); store.dirty = true; changeN++; saveLocal(); schedulePush(); };
+saveLocal();
 const myVeh = () => VEH[store.veh] || VEH[0];
 const me = () => ({ id: store.id, secret: store.secret });
+
+// ---------- cuenta en la nube ----------
+// Se entra con solo el nombre (decisión del usuario). El progreso viaja en saves.data con un
+// número de revisión: si otro dispositivo guardó antes, se mezclan las dos copias.
+const SYNC = ['name', 'avatar', 'veh', 'owned', 'coins', 'xp', 'races', 'pb', 'hist', 'meds', 'cups', 'giftAt', 'weeks', 'weekWins', 'at'];
+function snapshot() {
+  const d = {};
+  for (const k of SYNC) if (store[k] !== undefined) d[k] = store[k];
+  // de los récords personales solo viaja el fantasma de hoy (el único con el que se corre)
+  const cur = trackId(today());
+  d.pb = {}; for (const [k, p] of Object.entries(store.pb)) d.pb[k] = k === cur ? p : { ms: p.ms };
+  return d;
+}
+// a = este dispositivo, b = la nube (la misma cuenta). Lo ganado se suma como unión o máximo;
+// monedas, vehículo en uso, nombre y casco vienen de la copia tocada más recientemente.
+function mergeSave(a, b) {
+  const n = (b.at || 0) > (a.at || 0) ? b : a, m = { ...a };
+  for (const k of ['name', 'avatar', 'veh', 'coins']) if (n[k] !== undefined) m[k] = n[k];
+  m.owned = [...new Set([...(a.owned || []), ...(b.owned || [])])];
+  for (const k of ['xp', 'races', 'weekWins', 'giftAt', 'at']) m[k] = Math.max(a[k] || 0, b[k] || 0);
+  for (const k of ['meds', 'cups']) m[k] = [0, 1, 2].map((i) => Math.max((a[k] || [])[i] || 0, (b[k] || [])[i] || 0));
+  m.pb = { ...(b.pb || {}) };
+  for (const [k, p] of Object.entries(a.pb || {})) { const q = m.pb[k]; if (!q || p.ms < q.ms || (p.ms === q.ms && p.ghost && !q.ghost)) m.pb[k] = p; }
+  m.hist = { ...(b.hist || {}) };
+  for (const [k, h] of Object.entries(a.hist || {})) {
+    const q = m.hist[k]; if (!q) { m.hist[k] = h; continue; }
+    const f = h.final ? h : q.final ? q : h;
+    m.hist[k] = { ...q, ...h, medal: Math.max(h.medal || 0, q.medal || 0), ms: Math.min(h.ms ?? 1e9, q.ms ?? 1e9), final: !!(h.final || q.final), rank: f.rank, total: f.total };
+  }
+  m.weeks = { ...(b.weeks || {}), ...(a.weeks || {}) };
+  return m;
+}
+function adopt(data, rev) {
+  const keep = { id: store.id, secret: store.secret, mute: store.mute, pending: store.pending, dirty: store.dirty };
+  store = Object.assign(mergeSave(store, data), keep, { rev });
+  fixStore(); saveLocal(); afterSync();
+}
+// repinta lo que esté a la vista tras recibir datos de la nube
+function afterSync() {
+  $('coins').textContent = store.coins;
+  if (!$('home').classList.contains('hide')) refreshHome();
+  if (!$('pGarage').classList.contains('hide') && !spinning) renderGarage();
+}
+function schedulePush() { clearTimeout(pushT); pushT = setTimeout(() => pushSave(), 2500); }
+async function pushSave(keepalive = false) {
+  if (!net.online || !store.name || pushing) return;
+  pushing = true; clearTimeout(pushT);
+  try {
+    for (let i = 0; i < 3; i++) {
+      const n0 = changeN;
+      const r = await net.putSave(me(), snapshot(), store.rev | 0, keepalive);
+      if (r && r.ok) { store.rev = r.rev; if (changeN === n0) store.dirty = false; else schedulePush(); saveLocal(); break; }
+      if (r && r.error === 'conflict') { adopt(r.data, r.rev); continue; }
+      break;   // sin registrar aún (noplayer) o sin permiso: se reintenta en el próximo cambio
+    }
+  } catch {} finally { pushing = false; }
+}
+// al abrir: bajar la copia de la nube si es más nueva y subir la nuestra si hay cambios
+async function syncCloud() {
+  if (!net.online || !store.name) return;
+  try {
+    const r = await net.loadSave(me());
+    if (!r || !r.ok) return;
+    if (r.data && r.rev > (store.rev | 0)) adopt(r.data, r.rev);
+    if (!r.data || store.dirty) await pushSave();
+  } catch {}
+}
+// entrar en una cuenta que ya existe con solo su nombre
+async function switchAccount(name) {
+  if (store.name && store.dirty) await pushSave();
+  const r = await net.login(name, store.secret);
+  if (!r || !r.ok) return r;
+  const keep = { secret: store.secret, mute: store.mute };
+  // si la cuenta aún no tiene copia en la nube, at = 0: al llegar la de su otro dispositivo, manda esa
+  store = Object.assign({ ...(r.data || {}) }, keep, { id: r.id, name: r.name, avatar: r.avatar | 0, rev: r.rev | 0, dirty: false, pending: false });
+  if (!r.data) store.at = 0;
+  fixStore(); saveLocal();
+  return r;
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && store.dirty) pushSave(true); });
 
 // ---------- mapa del día ----------
 const tracks = {}, shapes = {};
@@ -111,8 +199,8 @@ function noise(dur = 0.35, vol = 0.25) {
   const s = ac.createBufferSource(), g = ac.createGain(); g.gain.value = vol;
   s.buffer = b; s.connect(g); g.connect(ac.destination); s.start();
 }
-// Sonido de celebración al cruzar la meta final (si no carga, suena el sintetizado)
-const CLIPS = { win: 'sonidos/meta.mp3' }, clipBuf = {}, clipNow = {};
+// Celebración al cruzar la meta final y voz al descarrilar (si no cargan, suena lo sintetizado)
+const CLIPS = { win: 'sonidos/meta.mp3', fuera: 'sonidos/fuera.mp3' }, clipBuf = {}, clipNow = {};
 function loadClips() {
   for (const [k, url] of Object.entries(CLIPS)) {
     fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null))
@@ -186,7 +274,7 @@ function tick() {
   const r = step(T, car, throttle);
   ticks++;
   if (ticks === 240) lights = 0;
-  if (r === 'crash') { car.bridge = onBridge(T, car.s); noise(); buzz(60); banner('¡FUERA!', 800); }
+  if (r === 'crash') { car.bridge = onBridge(T, car.s); noise(0.25, 0.18); clip('fuera', 1.4); buzz(60); banner('¡FUERA!', 800); }
   const lap = Math.floor(car.s / T.L);
   if (lap > lapBefore) {
     const f = (lap * T.L - prevCar.s) / Math.max(1e-6, car.s - prevCar.s);
@@ -267,6 +355,7 @@ async function submitScore(ms) {
 async function flushPending() {
   if (!net.online || !store.pending || !store.name) return;
   try {
+    await net.register(me(), store.name, store.avatar);   // por si el registro se quedó sin hacer
     for (const id of [TR.id]) {
       const p = store.pb[id];
       if (!p) continue;
@@ -756,7 +845,7 @@ function openReg(editing = false) {
   $('name').value = store.name || '';
   $('regErr').textContent = '';
   regAv = store.avatar;
-  $('bReg').textContent = store.name ? 'GUARDAR' : '¡A CORRER!';
+  loginAsk = null; regLabel();
   $('bRegBack').classList.toggle('hide', !store.name);
   renderAvGrid();
   showOnly('pReg');
@@ -769,6 +858,8 @@ function renderAvGrid() {
   for (let p = 0; p < AV_PAT; p++) add(col * AV_PAT + p, p === pat);
 }
 const NAME_RE = /^[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ _.\-]{3,16}$/;
+let loginAsk = null;   // nombre de una cuenta existente que se ha ofrecido abrir
+const regLabel = () => { $('bReg').textContent = store.name ? 'GUARDAR' : '¡A CORRER!'; };
 $('bReg').onclick = async () => {
   audioInit();
   const name = $('name').value.trim().replace(/\s+/g, ' ');
@@ -778,7 +869,20 @@ $('bReg').onclick = async () => {
     if (net.online) {
       try {
         const r = await net.register(me(), name, regAv);
-        if (!r.ok) { $('regErr').textContent = r.error === 'taken' ? 'Ese nombre ya está cogido. Prueba otro.' : 'Nombre no válido.'; return; }
+        if (!r.ok && r.error === 'taken') {
+          // el nombre ya tiene cuenta: al segundo toque se entra en ella con todo su progreso
+          if (loginAsk !== name.toLowerCase()) {
+            loginAsk = name.toLowerCase();
+            $('regErr').textContent = `Ya existe la cuenta «${name}». Si es tuya, pulsa ENTRAR y recuperarás su progreso.`;
+            $('bReg').textContent = 'ENTRAR'; return;
+          }
+          const l = await switchAccount(name);
+          if (!l || !l.ok) { $('regErr').textContent = 'No se pudo entrar en esa cuenta. Prueba otra vez.'; return; }
+          loginAsk = null; board.clear(); openHome();
+          message('👋', `¡HOLA, ${store.name.toUpperCase()}!`, `Has entrado en tu cuenta.<br><span class="coin"></span> <b>${store.coins}</b> · 🚗 <b>${store.owned.length}</b> vehículos`);
+          return;
+        }
+        if (!r.ok) { $('regErr').textContent = 'Nombre no válido.'; return; }
       } catch { toast('Sin conexión: se registrará cuando vuelva la red'); store.pending = true; }
     }
     store.name = name; store.avatar = regAv; save();
@@ -789,6 +893,7 @@ $('bReg').onclick = async () => {
 };
 $('bRegBack').onclick = () => openHome();
 $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('bReg').click(); });
+$('name').addEventListener('input', () => { if (loginAsk) { loginAsk = null; $('regErr').textContent = ''; regLabel(); } });
 
 // tabla completa
 let boardMode = null;
@@ -1014,5 +1119,5 @@ function drawPreview(t) {
 layout();
 { const p = worldAt(T, 0, 0); cam.x = p.x; cam.y = p.y; }
 openHome();
-flushPending().then(settleAll);
+syncCloud().then(flushPending).then(settleAll);
 requestAnimationFrame(frame);
