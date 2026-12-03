@@ -27,6 +27,10 @@ export async function register(me, name, avatar) {
 export async function submit(me, track, ms, car, avatar, ghost) {
   return rpc('submit_score', { p_id: me.id, p_secret: me.secret, p_track: track, p_time: ms, p_car: car, p_avatar: avatar | 0, p_ghost: ghost });
 }
+// perfil público (estadísticas y vehículo favorito) de cualquier jugador
+export async function profile(id) {
+  return rpc('public_profile', { p_id: id });
+}
 export async function rank(me, track) {
   return rpc('player_rank', { p_track: track, p_id: me.id });
 }

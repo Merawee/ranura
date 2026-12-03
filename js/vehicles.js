@@ -31,12 +31,16 @@ const DEF = {
     ['Bañera', '#ffffff', '#4cc9f0', '#adb5bd', 450], ['Ovni', '#80ffdb', '#7400b8', '#c0c0c0', 500], ['Nube', '#ffffff', '#cdb4db', '#ffafcc', -1]],
 };
 // Rarezas: solo cambian el precio, el marco en el garaje y, los legendarios, un aura y su estela.
+// 2026-12-04, a petición del usuario: 6 rarezas, por precio (ver `tier` más abajo). El orden importa (garaje y ruleta).
 export const RARITY = {
   comun: { name: 'Común', col: '#9fd0ff' },
-  raro: { name: 'Raro', col: '#4cc9f0' },
+  especial: { name: 'Especial', col: '#80ed99' },
+  super: { name: 'Super especial', col: '#4cc9f0' },
   epico: { name: 'Épico', col: '#c77dff' },
+  mitico: { name: 'Mítico', col: '#ff5d8f' },
   legend: { name: 'Legendario', col: '#ffd23f' },
 };
+export const RAR_ORDER = Object.keys(RARITY);
 export const VEH = [];
 // Los 48 primeros conservan su id (se guarda en scores.car y en el garaje de cada jugador):
 // nunca reordenar; los nuevos van siempre al final. Precios ×4 desde el 2026-12-03 y −20 % (×0,8) desde esa misma noche.
@@ -98,10 +102,25 @@ const MORE = [
   ['leyendas', 'Tiburón', 'shark', 0, '#5c7c99', '#dbe7f0', '#2b3d4f', 23000, 'legend', 'wake', '#4cc9f0'],
   ['leyendas', 'Fénix', 'phoenix', 0, '#ff4800', '#ffba08', '#ffe66d', 25000, 'legend', 'flame', '#ff7b00'],
   ['leyendas', 'Dragón', 'dragon', 0, '#2d6a4f', '#52b788', '#ffd60a', 25000, 'legend', 'flame', '#7dff9a'],
+  // 2026-12-04: legendarios nuevos (ids 94–101)
+  ['leyendas', 'Dragón de Hielo', 'dragon', 0, '#caf0f8', '#48cae4', '#ffffff', 27000, 'legend', 'stars', '#90e0ef'],
+  ['leyendas', 'Fénix Azul', 'phoenix', 0, '#3a86ff', '#00f5d4', '#ffffff', 27000, 'legend', 'flame', '#4cc9f0'],
+  ['leyendas', 'Tiburón Dorado', 'shark', 0, '#ffd700', '#fff3b0', '#7b5800', 26000, 'legend', 'wake', '#ffd700'],
+  ['leyendas', 'Limusina Neón', 'limo', 0, '#10002b', '#ff00e5', '#39ff14', 25000, 'legend', 'spark', '#ff00e5'],
+  ['leyendas', 'Hot Rod Cromado', 'hotrod', 0, '#e0e6ed', '#ff4800', '#2c3e50', 25000, 'legend', 'flame', '#bde0fe'],
+  ['leyendas', 'Aerodeslizador Real', 'hover', 0, '#3c096c', '#ffd700', '#e0aaff', 26000, 'legend', 'stars', '#ffd700'],
+  ['naves', 'Estrella Oscura', 'ship', 4, '#000000', '#7b2cbf', '#e0aaff', 28000, 'legend', 'stars', '#9d4edd'],
+  ['bolidos', 'Fórmula Arcoíris', 'formula', 5, '#ffffff', '#ff5d8f', '#4cc9f0', 26000, 'legend', 'rainbow', '#ff5d8f'],
 ];
 for (const [cat, name, shape, v, c1, c2, c3, price, rar, trail, aura] of MORE) {
   VEH.push({ id: VEH.length, name, cat, shape, v, c1, c2, c3, price: price > 0 ? Math.round(price * 0.8 / 10) * 10 : price, rar, leg: rar === 'legend', aura,
     trail: trail || CATS.find((c) => c.id === cat).trail });
+}
+// Rareza según el precio (solo cambia el marco, la ruleta y el orden; nunca el id ni la física)
+for (const v of VEH) {
+  if (v.leg) v.rar = v.price <= 14400 ? 'mitico' : 'legend';
+  else if (v.price < 0) v.rar = 'epico';
+  else v.rar = v.price <= 960 ? 'comun' : v.price <= 1600 ? 'especial' : v.price <= 2240 ? 'super' : 'epico';
 }
 export const FREE = VEH.filter((x) => x.price === 0).map((x) => x.id);
 export const wheeled = (veh) => ['car', 'formula', 'truck', 'bike', 'toaster', 'hotrod', 'limo'].includes(veh.shape);

@@ -1,8 +1,8 @@
 import { buildTrack, worldAt, onBridge, W } from './track.js';
 import { STEP, LAPS, newCar, step, makeBot, simulateBot } from './physics.js';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js';
-import { VEH, CATS, FREE, LEGS, RARITY, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, CUST_COLORS, CUST_EXTRAS, CUST_TIRES, CUST_GLASS, CUST_TRAILS, customVeh, wheeled } from './vehicles.js?v=20261204c';
-import * as net from './net.js?v=20261203n';
+import { VEH, CATS, FREE, LEGS, RARITY, RAR_ORDER, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, CUST_COLORS, CUST_EXTRAS, CUST_TIRES, CUST_GLASS, CUST_TRAILS, customVeh, wheeled } from './vehicles.js?v=20261204d';
+import * as net from './net.js?v=20261204a';
 import { ROBOTS } from './robots.js?v=20261203q';
 import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks } from './maps.js?v=20261204b';
 
@@ -51,7 +51,7 @@ const me = () => ({ id: store.id, secret: store.secret });
 // ---------- cuenta en la nube ----------
 // Se entra con solo el nombre (decisión del usuario). El progreso viaja en saves.data con un
 // número de revisión: si otro dispositivo guardó antes, se mezclan las dos copias.
-const SYNC = ['name', 'avatar', 'veh', 'owned', 'coins', 'xp', 'races', 'pb', 'hist', 'meds', 'cups', 'giftAt', 'weeks', 'weekWins', 'cust', 'at'];
+const SYNC = ['name', 'avatar', 'veh', 'owned', 'coins', 'xp', 'races', 'pb', 'hist', 'meds', 'cups', 'giftAt', 'weeks', 'weekWins', 'cust', 'fav', 'at'];
 function snapshot() {
   const d = {};
   for (const k of SYNC) if (store[k] !== undefined) d[k] = store[k];
@@ -64,7 +64,7 @@ function snapshot() {
 // monedas, vehículo en uso, nombre y casco vienen de la copia tocada más recientemente.
 function mergeSave(a, b) {
   const n = (b.at || 0) > (a.at || 0) ? b : a, m = { ...a };
-  for (const k of ['name', 'avatar', 'veh', 'coins', 'cust']) if (n[k] !== undefined) m[k] = n[k];
+  for (const k of ['name', 'avatar', 'veh', 'coins', 'cust', 'fav']) if (n[k] !== undefined) m[k] = n[k];
   m.owned = [...new Set([...(a.owned || []), ...(b.owned || [])])];
   for (const k of ['xp', 'races', 'weekWins', 'giftAt', 'at']) m[k] = Math.max(a[k] || 0, b[k] || 0);
   for (const k of ['meds', 'cups']) m[k] = [0, 1, 2].map((i) => Math.max((a[k] || [])[i] || 0, (b[k] || [])[i] || 0));
@@ -844,6 +844,45 @@ function openRival(r) {
   $('rvAv').src = avatarURL(avOf(r)); $('rvName').textContent = r.name;
   $('rvTime').textContent = `${fmt(r.time_ms / 1000)} · ${(VEH[r.car] || VEH[0]).name}`;
   $('pRival').classList.remove('hide');
+  loadProfile(r);
+}
+// Perfil de un jugador: estadísticas y su vehículo favorito personalizado
+let rvProfVeh = null, rvAnim = 0;
+async function loadProfile(r) {
+  const box = $('rvProf'); box.classList.add('hide'); rvProfVeh = null;
+  const id = r.me ? store.id : r.player_id;
+  if (!id || r.cpu || r.robot) return;
+  let p = null;
+  if (id === store.id) p = { xp: store.xp, races: store.races, cups: store.cups, meds: store.meds, weekWins: store.weekWins, owned: store.owned,
+    fav: store.fav ?? store.veh, cust: store.cust[store.fav ?? store.veh], days: Object.values(store.hist).filter((h) => h.day).length };
+  else if (net.online) { try { p = await net.profile(id); } catch {} if (!p || !p.ok) return; }
+  if (!p || rvRow !== r) return;
+  const v = VEH[p.fav | 0] || VEH[0], owned = p.owned || [], cups = p.cups || [0, 0, 0], meds = p.meds || [0, 0, 0];
+  rvProfVeh = customVeh(v, p.cust || null);
+  $('rvFav').innerHTML = '';
+  const rb = document.createElement('span'); rb.className = 'rb'; rb.style.background = RARITY[v.rar].col; rb.textContent = RARITY[v.rar].name;
+  $('rvFav').append(`★ Favorito: ${v.name} `, rb);
+  const st = $('rvStats'); st.textContent = '';
+  const legs = owned.filter((i) => VEH[i] && VEH[i].leg).length;
+  for (const [t, val] of [['NIVEL', levelInfo(p.xp | 0).lv], ['CARRERAS', p.races | 0], ['DÍAS', p.days | 0],
+    ['🏆 1.º', cups[0] | 0], ['🏆 2.º', cups[1] | 0], ['🏆 3.º', cups[2] | 0],
+    ['★ MAESTRO', meds[2] | 0], ['★ PRO', meds[1] | 0], ['★ NOVATO', meds[0] | 0],
+    ['SEMANAS', p.weekWins | 0], ['GARAJE', `${owned.length}/${VEH.length}`], ['LEGEND.', `${legs}/${LEGS.length}`]]) {
+    const d = document.createElement('div'); const sm = document.createElement('small'); sm.textContent = t; const b = document.createElement('b'); b.textContent = val; d.append(sm, b); st.append(d);
+  }
+  box.classList.remove('hide');
+  cancelAnimationFrame(rvAnim);
+  const cv = $('rvCar'), cx = cv.getContext('2d');
+  const tick = (now) => {
+    if ($('pRival').classList.contains('hide') || !rvProfVeh) return;
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, w, h);
+    const t = now / 1000; cx.save(); cx.translate(w / 2, h / 2); cx.scale(2.6, 2.6);
+    drawVehicle(cx, rvProfVeh, 0, 0, -Math.PI / 2 + 0.5 + Math.sin(t * 0.8) * 0.25, { tm: t }); cx.restore();
+    rvAnim = requestAnimationFrame(tick);
+  };
+  rvAnim = requestAnimationFrame(tick);
 }
 $('rvClose').onclick = () => $('pRival').classList.add('hide');
 $('rvRace').onclick = async () => {
@@ -1122,19 +1161,31 @@ function vehThumb(v, owned) {
   drawVehicle(x, ownVeh(v), 0, 0, -Math.PI / 2 + 0.6);   // todos a la vista (antes sombra: Safari no la pintaba)
   return k;
 }
+let gTab = 'all';   // 'all' | 'own'
+$('gtAll').onclick = () => { gTab = 'all'; renderGarage(); };
+$('gtOwn').onclick = () => { gTab = 'own'; renderGarage(); };
+const sortPrice = (v) => (v.price < 0 ? 5000 : v.price);
 function renderGarage() {
   $('gCount').textContent = `${store.owned.length}/${VEH.length}`;
   $('gCoins').textContent = store.coins;
+  $('gtAll').classList.toggle('sel', gTab === 'all'); $('gtOwn').classList.toggle('sel', gTab === 'own');
+  $('gtOwn').textContent = `ADQUIRIDOS ${store.owned.length}`;
   const list = $('gList'); const top = list.scrollTop; list.textContent = '';
-  for (const c of CATS) {
+  // por rareza (de común a legendario) y, dentro, por precio; en ADQUIRIDOS el favorito va primero
+  for (const r of RAR_ORDER) {
+    let cars = VEH.filter((v) => v.rar === r && (gTab === 'all' || store.owned.includes(v.id)));
+    if (!cars.length) continue;
+    cars.sort((a, b) => sortPrice(a) - sortPrice(b) || a.id - b.id);
+    if (gTab === 'own') cars.sort((a, b) => (b.id === store.fav) - (a.id === store.fav));
     const sec = document.createElement('div'); sec.className = 'cat';
-    const h = document.createElement('h3'); h.textContent = c.name; sec.append(h);
+    const h = document.createElement('h3'); h.textContent = `${RARITY[r].name} · ${cars.filter((v) => store.owned.includes(v.id)).length}/${VEH.filter((v) => v.rar === r).length}`; h.style.color = RARITY[r].col; sec.append(h);
     const g = document.createElement('div'); g.className = 'vgrid';
-    for (const v of VEH.filter((q) => q.cat === c.id)) {
+    for (const v of cars) {
       const owned = store.owned.includes(v.id);
       const b = document.createElement('button');
       b.className = 'vc r-' + v.rar + (gSel === v.id ? ' sel' : '') + (store.veh === v.id ? ' use' : '');
       b.append(vehThumb(v, owned));
+      if (store.fav === v.id && owned) { const f = document.createElement('i'); f.className = 'fav'; f.textContent = '★'; b.append(f); }
       const n = document.createElement('span'); n.textContent = v.name; b.append(n);
       if (!owned) { const p = document.createElement('span'); p.className = 'pr' + (v.price < 0 ? ' spin' : ''); p.innerHTML = v.price < 0 ? 'RULETA' : `${price(v.price)} <span class="coin" style="width:12px;height:12px"></span>`; b.append(p); }
       b.onclick = () => { if (spinning) return; gSel = v.id; renderGarage(); };
@@ -1142,6 +1193,7 @@ function renderGarage() {
     }
     sec.append(g); list.append(sec);
   }
+  if (!list.children.length) list.innerHTML = '<div class="empty">Aún no tienes vehículos.</div>';
   list.scrollTop = top;
   updateGarageAction();
 }
@@ -1152,12 +1204,19 @@ function updateGarageAction() {
   const rb = document.createElement('span'); rb.className = 'rb'; rb.style.background = RARITY[v.rar].col; rb.textContent = RARITY[v.rar].name;
   $('gName').append(v.price >= 0 || owned ? `${v.name} · ${CATS.find((c) => c.id === v.cat).name} ` : `${v.name} · Solo en la ruleta `, rb);
   btn.disabled = false; btn.classList.toggle('long', !owned && v.price >= 10000);
-  $('gCustB').classList.toggle('hide', !owned);
+  $('gCustB').classList.toggle('hide', !owned); $('gFav').classList.toggle('hide', !owned);
+  $('gFav').classList.toggle('on', store.fav === v.id); $('gFav').textContent = store.fav === v.id ? '★' : '☆';
   if (owned) { btn.textContent = store.veh === v.id ? 'EN USO' : 'USAR'; btn.disabled = store.veh === v.id; }
   else if (v.price < 0) { btn.textContent = 'SOLO RULETA'; btn.disabled = true; }
   else { btn.innerHTML = `COMPRAR ${price(v.price)} <span class="coin"></span>`; btn.disabled = store.coins < v.price; }
 }
 // personalizar: colores y un extra por vehículo (se guarda en el perfil y en la nube)
+// favorito: el vehículo (personalizado) que ven los demás en tu perfil
+$('gFav').onclick = () => {
+  if (spinning || !store.owned.includes(gSel)) return;
+  store.fav = store.fav === gSel ? undefined : gSel; save(); renderGarage();
+  toast(store.fav === gSel ? `★ ${VEH[gSel].name} es tu favorito: lo verán en tu perfil` : 'Favorito quitado');
+};
 $('gCustB').onclick = () => { if (spinning || !store.owned.includes(gSel)) return; renderCust(); $('gCust').classList.remove('hide'); };
 $('gCustOk').onclick = () => { $('gCust').classList.add('hide'); renderGarage(); };
 $('gCustReset').onclick = () => { delete store.cust[gSel]; save(); renderCust(); };
@@ -1200,33 +1259,41 @@ $('gAct').onclick = () => {
     addCoins(-v.price); store.owned.push(v.id); store.veh = v.id; save(); chime(); renderGarage(); toast(`¡${v.name} es tuyo!`);
   }
 };
-// Ruleta: cada vehículo que no tienes (sin legendarios) sale con un peso que baja con su
-// precio: (480 / precio)^1,5. Los «solo ruleta» cuentan como 3200, los más raros.
-const spinVal = (v) => (v.price < 0 ? 3200 : Math.max(v.price, 100));
-const spinW = (v) => Math.pow(480 / spinVal(v), 1.5);
+// Ruleta (2026-12-04): sale cualquier vehículo que no tengas, también míticos y legendarios.
+// Primero se elige la rareza con estas probabilidades (entre las que te queden por conseguir,
+// repartiendo lo que sobre) y luego un vehículo al azar de esa rareza. Legendario: siempre 1 %.
+const TIER_P = { comun: 45, especial: 25, super: 15, epico: 9, mitico: 5, legend: 1 };
+function tierProbs(pool) {
+  const left = RAR_ORDER.filter((r) => pool.some((v) => v.rar === r)), P = {};
+  const others = left.filter((r) => r !== 'legend'), sum = others.reduce((a, r) => a + TIER_P[r], 0);
+  const legP = left.includes('legend') ? (others.length ? 1 : 100) : 0;
+  for (const r of others) P[r] = (TIER_P[r] / sum) * (100 - legP);
+  if (legP) P.legend = legP;
+  return P;   // % por rareza
+}
+const spinPct = (pool, v) => tierProbs(pool)[v.rar] / pool.filter((q) => q.rar === v.rar).length;
 function pickW(pool) {
-  const tot = pool.reduce((a, v) => a + spinW(v), 0);
-  let r = Math.random() * tot;
-  for (const v of pool) if ((r -= spinW(v)) <= 0) return v;
-  return pool[pool.length - 1];
+  const P = tierProbs(pool); let r = Math.random() * 100, tier = null;
+  for (const t of RAR_ORDER) if (P[t] && (r -= P[t]) <= 0) { tier = t; break; }
+  const c = pool.filter((v) => v.rar === (tier || Object.keys(P).pop()));
+  return c[Math.floor(Math.random() * c.length)];
 }
 $('gSpin').onclick = () => {
   if (spinning) return;
-  const pool = VEH.filter((v) => !v.leg && !store.owned.includes(v.id));   // los legendarios no salen en la ruleta
-  if (!pool.length) { toast('Ya tienes todo lo de la ruleta: te faltan legendarios'); return; }
+  const pool = VEH.filter((v) => !store.owned.includes(v.id));
+  if (!pool.length) { toast('¡Ya tienes todos los vehículos!'); return; }
   if (store.coins < SPIN) { toast(`Necesitas ${price(SPIN)} monedas para la ruleta`); return; }
   audioInit();
   addCoins(-SPIN); spinning = true; $('gCoins').textContent = store.coins;
-  const tot = pool.reduce((a, v) => a + spinW(v), 0);
-  const win = pickW(pool);
+  const P = tierProbs(pool);
+  const win = pickW(pool), pct = spinPct(pool, win);
   // el premio se guarda ya, por si se cierra la página a media animación
   store.owned.push(win.id); store.veh = win.id; save();
   // probabilidades por rareza
   const odds = $('spinOdds'); odds.innerHTML = '';
-  for (const r of ['comun', 'raro', 'epico']) {
-    const w = pool.filter((v) => v.rar === r).reduce((a, v) => a + spinW(v), 0);
-    if (!w) continue;
-    const e = document.createElement('b'); e.style.background = RARITY[r].col; e.textContent = `${RARITY[r].name} ${Math.max(1, Math.round((w / tot) * 100))} %`; odds.append(e);
+  for (const r of RAR_ORDER) {
+    if (!P[r]) continue;
+    const e = document.createElement('b'); e.style.background = RARITY[r].col; e.textContent = `${RARITY[r].name} ${P[r] < 2 ? +P[r].toFixed(1) : Math.round(P[r])} %`; odds.append(e);
   }
   // tira de cartas: relleno al azar con los mismos pesos y el premio en la posición WIN
   const N = 44, WIN = 38, cards = [];
@@ -1272,8 +1339,7 @@ $('gSpin').onclick = () => {
     box.classList.add('hide');
     spinning = false; gSel = win.id;
     renderGarage();
-    const pct = (spinW(win) / tot) * 100;
-    message('🎉', '¡NUEVO VEHÍCULO!', `<b>${win.name}</b><br><span class="muted">${CATS.find((c) => c.id === win.cat).name} · ${RARITY[win.rar].name} · probabilidad ${pct < 1 ? pct.toFixed(1) : Math.round(pct)} %</span>`);
+    message('🎉', '¡NUEVO VEHÍCULO!', `<b>${win.name}</b><br><span class="muted">${CATS.find((c) => c.id === win.cat).name} · ${RARITY[win.rar].name} · probabilidad ${pct < 1 ? pct.toFixed(2) : pct.toFixed(1)} %</span>`);
   }
   requestAnimationFrame(draw);
 };
