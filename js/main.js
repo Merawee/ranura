@@ -200,7 +200,7 @@ function noise(dur = 0.35, vol = 0.25) {
   s.buffer = b; s.connect(g); g.connect(ac.destination); s.start();
 }
 // Celebración al cruzar la meta final y voz al descarrilar (si no cargan, suena lo sintetizado)
-const CLIPS = { win: 'sonidos/meta.mp3?v=2', fuera: 'sonidos/fuera.mp3?v=2' }, clipBuf = {}, clipNow = {};
+const CLIPS = { win: 'sonidos/meta.mp3?v=2', f1: 'sonidos/fuera1.mp3?v=3', f2: 'sonidos/fuera2.mp3?v=3', f3: 'sonidos/fuera3.mp3?v=3', f4: 'sonidos/fuera4.mp3?v=3' }, clipBuf = {}, clipNow = {};
 function loadClips() {
   for (const [k, url] of Object.entries(CLIPS)) {
     fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null))
@@ -219,6 +219,18 @@ function clip(k, vol = 1) {
   g.gain.value = vol; s.buffer = clipBuf[k]; s.connect(g); g.connect(ac.destination); s.start();
   clipNow[k] = s;
   return true;
+}
+// Frases al descarrilar: bolsa barajada, suenan las 4 antes de repetir y nunca la misma dos veces seguidas
+const VOCES = ['f1', 'f2', 'f3', 'f4'];
+let vozBag = [], vozLast = null;
+function voz() {
+  if (!vozBag.length) {
+    vozBag = VOCES.slice().sort(() => Math.random() - 0.5);
+    if (vozBag[vozBag.length - 1] === vozLast) vozBag.unshift(vozBag.pop());
+  }
+  for (const k of VOCES) { try { clipNow[k]?.stop(); } catch {} try { clipEl[k]?.pause(); } catch {} }
+  vozLast = vozBag.pop();
+  clip(vozLast, 1.8);
 }
 const chime = () => { beep(880, 0.1, 0.1, 'triangle'); setTimeout(() => beep(1320, 0.18, 0.1, 'triangle'), 90); };
 const buzz = (ms) => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
@@ -278,7 +290,7 @@ function tick() {
   const r = step(T, car, throttle);
   ticks++;
   if (ticks === 240) lights = 0;
-  if (r === 'crash') { car.bridge = onBridge(T, car.s); noise(0.2, 0.08); clip('fuera', 1.8); buzz(60); banner('¡FUERA!', 800); }
+  if (r === 'crash') { car.bridge = onBridge(T, car.s); noise(0.2, 0.08); voz(); buzz(60); banner('¡FUERA!', 800); }
   const lap = Math.floor(car.s / T.L);
   if (lap > lapBefore) {
     const f = (lap * T.L - prevCar.s) / Math.max(1e-6, car.s - prevCar.s);
