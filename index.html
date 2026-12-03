@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#1559c4">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="description" content="Ranura: carreras contrarreloj con un solo dedo. Torneo nuevo cada día, fantasmas y un garaje con 48 vehículos.">
+<meta name="description" content="Ranura: carreras contrarreloj con un solo dedo. Seis mapas con clasificación para siempre, fantasmas y un garaje con 48 vehículos.">
 <title>Ranura</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -16,10 +16,10 @@
 <style>
 /*
 VOICE: recreativa alegre, frases cortas y en mayúsculas en los botones.
-IDEA: torneo diario sobre un mundo de islas low-poly; la cámara sigue al vehículo.
+IDEA: mapas fijos con récords eternos sobre un mundo de islas low-poly; la cámara sigue al vehículo.
 PICTURE: el propio circuito vivo de fondo; paneles azules encima.
 COLOUR and TYPE: azul #1559c4 para paneles, verde #2fcf4f para la acción, amarillo #ffd23f para monedas y récords; Baloo 2.
-LAYOUT: vertical; barra de torneo arriba, clasificación en burbujas a la izquierda, botón CORRER abajo.
+LAYOUT: vertical; barra del mapa arriba con tira de mapas, clasificación en burbujas a la izquierda, botón CORRER abajo.
 */
 :root{--blue:#1a63d6;--blue2:#1550b5;--blue3:#0f3d8f;--green:#2fcf4f;--green2:#1fa63a;--yel:#ffd23f;--red:#ff4d5a;--ink:#0d1b33;--safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -40,9 +40,24 @@ img.av{border-radius:50%;display:block}
 .ibtn{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:22px}
 .coins{display:flex;align-items:center;gap:5px;font-size:18px;background:rgba(0,0,0,.22);padding:3px 10px 3px 6px;border-radius:999px}
 .coin{display:inline-block;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3a0,#ffd23f 45%,#e0a100);box-shadow:inset 0 -2px 0 rgba(0,0,0,.2);vertical-align:-3px}
-#tabs{display:flex;background:var(--blue3)}
-#tabs button{flex:1;padding:8px 0 6px;font-size:16px;color:#7fb2f5;letter-spacing:.06em;border-bottom:4px solid transparent}
-#tabs button.sel{color:#fff;border-bottom-color:var(--yel);background:rgba(255,255,255,.06)}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:none}
+.chips::-webkit-scrollbar{display:none}
+#tabs{background:var(--blue3);padding:6px 8px}
+.chip{flex:none;padding:5px 12px 3px;border-radius:999px;background:rgba(255,255,255,.1);color:#9fc6f7;font-size:14px;white-space:nowrap;display:flex;align-items:center;gap:6px}
+.chip b{width:20px;height:20px;border-radius:50%;background:rgba(0,0,0,.25);display:grid;place-items:center;font-size:12px}
+.chip.sel{background:var(--yel);color:var(--ink)}
+.chip.sel b{background:rgba(0,0,0,.12)}
+.chip i{font-style:normal;font-size:12px}
+#tourBtn{flex:1;text-align:center;min-width:0}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (min-width:640px){.mgrid{grid-template-columns:repeat(3,1fr)}}
+.mc{background:rgba(0,0,0,.18);border-radius:16px;padding:6px 6px 8px;text-align:left;border:3px solid transparent;display:flex;flex-direction:column;gap:2px}
+.mc.sel{border-color:var(--yel)}
+.mc canvas{width:100%;aspect-ratio:1;border-radius:12px;display:block;margin-bottom:4px}
+.mc .mn{font-size:16px;line-height:1.1}
+.mc .ms{font-size:12px;color:#9fd0ff;line-height:1.2}
+.mc .mb{font-size:13px;line-height:1.2;display:flex;align-items:center;gap:4px}
+.mc .mb .mico{width:18px;height:18px;font-size:10px;box-shadow:none;flex:none}
 #mid{flex:1;position:relative;pointer-events:none;min-height:0}
 #bubbles{position:absolute;left:8px;top:10px;bottom:10px;width:min(62vw,260px);overflow-y:auto;pointer-events:auto;display:flex;flex-direction:column;gap:6px;padding-right:4px;scrollbar-width:none;-webkit-mask-image:linear-gradient(#000 85%,transparent)}
 #bubbles::-webkit-scrollbar{display:none}
@@ -57,7 +72,7 @@ img.av{border-radius:50%;display:block}
 .bub.cpu{background:rgba(255,255,255,.7)}
 .rib{align-self:flex-start;font-size:12px;letter-spacing:.06em;padding:1px 12px 0;border-radius:6px;color:#fff;box-shadow:0 2px 0 rgba(0,0,0,.2);flex:none}
 .rib.m3{background:linear-gradient(#ffcf3f,#e09b00)}.rib.m2{background:linear-gradient(#b9c4d4,#8592a8)}.rib.m1{background:linear-gradient(#e59a5f,#b8682c)}
-#side{position:absolute;right:8px;top:10px;display:flex;flex-direction:column;gap:10px;pointer-events:auto}
+#side{position:absolute;right:8px;top:10px;display:flex;flex-direction:column;gap:20px;pointer-events:auto}
 .rbtn{width:52px;height:52px;border-radius:16px;background:linear-gradient(#2a79ee,#1550b5);box-shadow:0 3px 0 #0c3478;display:grid;place-items:center;position:relative;font-size:24px}
 .rbtn small{position:absolute;bottom:-14px;left:50%;transform:translateX(-50%);font-size:10px;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 .rbtn img{width:40px;height:40px}
@@ -162,13 +177,14 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 <div id="home" class="hide">
   <div id="top">
     <button class="ibtn" id="bSet" aria-label="Ajustes">⚙️</button>
-    <div class="tour"><div id="tourName" class="sh">Torneo</div><div id="tourClock" class="sh">--:--:--</div></div>
+    <button id="tourBtn" aria-label="Elegir mapa"><div id="tourName" class="sh">Mapa</div><div id="tourClock" class="sh">—</div></button>
     <div class="coins sh"><span class="coin"></span><span id="coins">0</span></div>
   </div>
-  <div id="tabs"><button id="tSprint" class="sh">SPRINT</button><button id="tPro" class="sh">PRO</button></div>
+  <div id="tabs" class="chips"></div>
   <div id="mid">
     <div id="bubbles"></div>
     <div id="side">
+      <button class="rbtn" id="bMaps" aria-label="Mapas">🗺️<small>Mapas</small></button>
       <button class="rbtn" id="bGlobal" aria-label="Clasificación">🏆<small>Tabla</small></button>
       <button class="rbtn" id="bGift" aria-label="Regalo">🎁<small id="giftT">¡Listo!</small><span class="dot hide" id="giftDot"></span></button>
       <button class="rbtn" id="bGarage" aria-label="Garaje">🚗<small>Garaje</small></button>
@@ -196,7 +212,7 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 <div class="panel glass hide" id="pReg">
   <div class="card">
     <h2 class="center sh" style="font-size:30px">RANURA</h2>
-    <p class="center muted" style="margin-bottom:10px">Un dedo: mantén para acelerar, suelta para frenar. Torneo nuevo cada día.</p>
+    <p class="center muted" style="margin-bottom:10px">Un dedo: mantén para acelerar, suelta para frenar. Seis mapas y récords para siempre.</p>
     <label class="muted" for="name">Tu nombre de piloto</label>
     <input type="text" id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Piloto">
     <div class="err" id="regErr"></div>
@@ -242,9 +258,9 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
     <div class="muted center" id="pLevel"></div>
     <div class="bar"><i id="pBar"></i></div>
     <div class="trow">
-      <div class="tro"><div class="mico m3">🏆</div><b id="cup1">0</b>Campeón</div>
-      <div class="tro"><div class="mico m2">🏆</div><b id="cup2">0</b>2º puesto</div>
-      <div class="tro"><div class="mico m1">🏆</div><b id="cup3">0</b>3er puesto</div>
+      <div class="tro"><div class="mico m3">🏆</div><b id="cup1">0</b>Vas 1.º</div>
+      <div class="tro"><div class="mico m2">🏆</div><b id="cup2">0</b>Vas 2.º</div>
+      <div class="tro"><div class="mico m1">🏆</div><b id="cup3">0</b>Vas 3.º</div>
     </div>
     <div class="trow">
       <div class="tro"><div class="mico m3">★</div><b id="med3">0</b>Maestro</div>
@@ -252,17 +268,24 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
       <div class="tro"><div class="mico m1">★</div><b id="med1">0</b>Novato</div>
     </div>
     <div class="stats"><div><small>CARRERAS</small><b id="sRaces">0</b></div><div><small>GARAJE</small><b id="sGarage">0</b></div></div>
-    <div class="muted">Últimos torneos</div>
+    <div class="muted">Tus mapas</div>
     <div class="hist" id="pHist"></div>
   </div>
 </div>
 
 <!-- tabla completa -->
 <div class="panel hide" id="pBoard">
-  <div class="phead"><button class="ibtn" id="bBoardBack">←</button><h2 class="sh">CLASIFICACIÓN</h2><div style="width:40px"></div></div>
-  <div id="tabs2" class="row" style="margin-bottom:8px"><button class="bbtn" id="bbS">SPRINT</button><button class="bbtn" id="bbP">PRO</button></div>
+  <div class="phead"><button class="ibtn" id="bBoardBack">←</button><h2 class="sh">CLASIFICACIÓN<div class="sub" id="bbName"></div></h2><div style="width:40px"></div></div>
+  <div id="bbTabs" class="chips" style="margin-bottom:8px"></div>
   <div class="pbody" id="list"></div>
   <div class="muted center" id="boardFoot" style="padding-top:6px"></div>
+</div>
+
+<!-- mapas -->
+<div class="panel hide" id="pMaps">
+  <div class="phead"><button class="ibtn" id="bMapsBack">←</button><h2 class="sh">MAPAS</h2><div style="width:40px"></div></div>
+  <div class="pbody"><div class="mgrid" id="mGrid"></div>
+    <div class="muted center" style="font-size:13px;margin:10px 0 4px">Cada mapa tiene su propia clasificación. Los récords no caducan: el mejor tiempo se queda ahí hasta que alguien lo bata.</div></div>
 </div>
 
 <!-- ajustes -->
@@ -272,7 +295,7 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
     <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
       <button class="bbtn" id="bSound">SONIDO: SÍ</button>
       <button class="bbtn" id="bSetEdit">NOMBRE Y CASCO</button>
-      <div class="muted center" style="font-size:13px">Mantén pulsada la pantalla para acelerar y suelta para frenar antes de las curvas. Si entras demasiado rápido, derrapas hacia fuera y te sales. Cada día hay dos circuitos nuevos (Sprint y Pro) y gana quien marque el mejor tiempo.</div>
+      <div class="muted center" style="font-size:13px">Mantén pulsada la pantalla para acelerar y suelta para frenar antes de las curvas. Si entras demasiado rápido, derrapas hacia fuera y te sales. Hay seis mapas, cada uno con su clasificación. Los récords se quedan para siempre hasta que alguien los bata.</div>
       <button class="gbtn" id="bSetClose" style="font-size:20px">CERRAR</button>
     </div>
   </div>
@@ -292,7 +315,7 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
   </div>
 </div>
 
-<!-- mensajes (regalo, torneo de ayer) -->
+<!-- mensajes (regalo, vehículo nuevo) -->
 <div class="panel glass hide" id="pMsg">
   <div class="card center">
     <div id="mIcon" style="font-size:56px" class="pop"></div>

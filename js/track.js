@@ -169,12 +169,14 @@ function findCrossings(pts, tx, ty) {
 const SIZE = { sprint: { rx: 700, ry: 940, minR: 105 }, pro: { rx: 760, ry: 1020, minR: 82 } };
 
 // mode: 'sprint' | 'pro'
-export function buildTrack(dayId, mode) {
+// `from`: intento por el que empezar (los mapas fijos guardan el que funcionó
+// para generarse al instante; el resultado es idéntico)
+export function buildTrack(dayId, mode, from = 0) {
   const seed = hashStr(dayId + ':' + mode + ':ranura2');
   const pro = mode === 'pro';
   const { rx, ry, minR } = SIZE[mode];
   const want = pick(mulberry32(seed), MIX[mode]);
-  for (let attempt = 0; attempt < 400; attempt++) {
+  for (let attempt = from; attempt < 400; attempt++) {
     const rng = mulberry32(seed + attempt * 7919);
     const shape = attempt < 250 ? want : 'loop';
     const f = SHAPES[shape];
@@ -219,7 +221,9 @@ export function buildTrack(dayId, mode) {
     const clear = Math.ceil(320 / DS);
     const near0 = (i) => Math.min(i, m - i) < clear;
     if (xs.some((c) => near0(c.i) || near0(c.j))) continue;
-    return finish(pts, g, xs, dayId, mode, rng, shape);
+    const out = finish(pts, g, xs, dayId, mode, rng, shape);
+    out.attempt = attempt;
+    return out;
   }
   throw new Error('no track');
 }

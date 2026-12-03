@@ -1,4 +1,4 @@
--- Ranura: jugadores y récords diarios. Ejecutar una vez en el proyecto Supabase.
+-- Ranura: jugadores y récords por mapa (para siempre). Ejecutar una vez en el proyecto Supabase.
 create extension if not exists pgcrypto with schema extensions;
 
 create table if not exists public.players (
@@ -76,16 +76,13 @@ $$;
 -- Guarda el tiempo solo si mejora el récord del jugador en ese circuito
 create or replace function public.submit_score(p_id uuid, p_secret text, p_track text, p_time integer, p_car integer, p_avatar integer, p_ghost jsonb)
 returns json language plpgsql security definer set search_path = public, extensions as $$
-declare v public.players; d date;
+declare v public.players;
 begin
   select * into v from public.players where id = p_id;
   if not found then return json_build_object('ok', false, 'error', 'noplayer'); end if;
   if v.secret_hash <> public._hash(p_secret) then return json_build_object('ok', false, 'error', 'auth'); end if;
-  if p_track !~ '^\d{4}-\d{2}-\d{2}-(sprint|pro)$' then return json_build_object('ok', false, 'error', 'track'); end if;
-  d := substring(p_track from 1 for 10)::date;
-  if d < (now() at time zone 'utc')::date - 1 or d > (now() at time zone 'utc')::date + 1 then
-    return json_build_object('ok', false, 'error', 'day');
-  end if;
+  -- mapas fijos m1..m99: la clasificación es para siempre
+  if p_track !~ '^m[1-9][0-9]?$' then return json_build_object('ok', false, 'error', 'track'); end if;
   if p_time < 8000 or p_time > 600000 then return json_build_object('ok', false, 'error', 'time'); end if;
   if p_ghost is null or jsonb_typeof(p_ghost) <> 'array' or length(p_ghost::text) > 90000 then
     return json_build_object('ok', false, 'error', 'ghost');
@@ -106,5 +103,6 @@ grant execute on function public.register_player(uuid, text, text, integer) to a
 grant execute on function public.submit_score(uuid, text, text, integer, integer, integer, jsonb) to anon, authenticated;
 grant execute on function public.player_rank(text, uuid) to anon, authenticated;
 
--- Limpieza: borrar circuitos de hace más de 30 días (opcional, ejecutar de vez en cuando)
--- delete from public.scores where substring(track from 1 for 10)::date < current_date - 30;
+-- Migración 2026-12-03: los circuitos del día pasan a ser los mapas 1 y 2
+update public.scores set track = 'm1' where track = '2026-12-03-sprint';
+update public.scores set track = 'm2' where track = '2026-12-03-pro';
