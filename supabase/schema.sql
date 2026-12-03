@@ -19,6 +19,8 @@ create table if not exists public.scores (
   updated_at timestamptz not null default now(),
   primary key (track, player_id)
 );
+alter table public.players add column if not exists avatar smallint not null default 0;
+alter table public.scores add column if not exists avatar smallint not null default 0;
 create index if not exists scores_track_time on public.scores (track, time_ms, updated_at);
 
 alter table public.players enable row level security;   -- sin políticas: nadie lee secretos
@@ -31,8 +33,11 @@ revoke all on public.players from anon, authenticated;
 create or replace function public._hash(p text) returns text language sql immutable
 set search_path = public, extensions as $$ select encode(extensions.digest(p, 'sha256'), 'hex') $$;
 
--- Registro o cambio de nombre (nombres únicos sin distinguir mayúsculas)
-create or replace function public.register_player(p_id uuid, p_secret text, p_name text)
+drop function if exists public.register_player(uuid, text, text);
+drop function if exists public.submit_score(uuid, text, text, integer, integer, jsonb);
+
+-- Registro o cambio de nombre/avatar (nombres únicos sin distinguir mayúsculas)
+create or replace function public.register_player(p_id uuid, p_secret text, p_name text, p_avatar integer default 0)
 returns json language plpgsql security definer set search_path = public, extensions as $$
 declare v public.players;
 begin
@@ -46,10 +51,10 @@ begin
   end if;
   if v.id is not null then
     if v.secret_hash <> public._hash(p_secret) then return json_build_object('ok', false, 'error', 'auth'); end if;
-    update public.players set name = p_name where id = p_id;
-    update public.scores set name = p_name where player_id = p_id;
+    update public.players set name = p_name, avatar = greatest(0, least(coalesce(p_avatar, 0), 255)) where id = p_id;
+    update public.scores set name = p_name, avatar = greatest(0, least(coalesce(p_avatar, 0), 255)) where player_id = p_id;
   else
-    insert into public.players (id, name, secret_hash) values (p_id, p_name, public._hash(p_secret));
+    insert into public.players (id, name, secret_hash, avatar) values (p_id, p_name, public._hash(p_secret), greatest(0, least(coalesce(p_avatar, 0), 255)));
   end if;
   return json_build_object('ok', true);
 exception when unique_violation then
@@ -69,7 +74,7 @@ returns json language sql stable security definer set search_path = public as $$
 $$;
 
 -- Guarda el tiempo solo si mejora el récord del jugador en ese circuito
-create or replace function public.submit_score(p_id uuid, p_secret text, p_track text, p_time integer, p_car integer, p_ghost jsonb)
+create or replace function public.submit_score(p_id uuid, p_secret text, p_track text, p_time integer, p_car integer, p_avatar integer, p_ghost jsonb)
 returns json language plpgsql security definer set search_path = public, extensions as $$
 declare v public.players; d date;
 begin
@@ -82,23 +87,23 @@ begin
     return json_build_object('ok', false, 'error', 'day');
   end if;
   if p_time < 8000 or p_time > 600000 then return json_build_object('ok', false, 'error', 'time'); end if;
-  if p_ghost is null or jsonb_typeof(p_ghost) <> 'array' or length(p_ghost::text) > 60000 then
+  if p_ghost is null or jsonb_typeof(p_ghost) <> 'array' or length(p_ghost::text) > 90000 then
     return json_build_object('ok', false, 'error', 'ghost');
   end if;
-  insert into public.scores (track, player_id, name, time_ms, car, ghost, updated_at)
-  values (p_track, p_id, v.name, p_time, greatest(0, least(coalesce(p_car, 0), 7)), p_ghost, now())
+  insert into public.scores (track, player_id, name, time_ms, car, avatar, ghost, updated_at)
+  values (p_track, p_id, v.name, p_time, greatest(0, least(coalesce(p_car, 0), 255)), greatest(0, least(coalesce(p_avatar, 0), 255)), p_ghost, now())
   on conflict (track, player_id) do update
-    set time_ms = excluded.time_ms, car = excluded.car, ghost = excluded.ghost, name = excluded.name, updated_at = now()
+    set time_ms = excluded.time_ms, car = excluded.car, avatar = excluded.avatar, ghost = excluded.ghost, name = excluded.name, updated_at = now()
     where public.scores.time_ms > excluded.time_ms;
   return (select (public.player_rank(p_track, p_id)::jsonb || '{"ok":true}'::jsonb)::json);
 end $$;
 
-revoke all on function public.register_player(uuid, text, text) from public;
-revoke all on function public.submit_score(uuid, text, text, integer, integer, jsonb) from public;
+revoke all on function public.register_player(uuid, text, text, integer) from public;
+revoke all on function public.submit_score(uuid, text, text, integer, integer, integer, jsonb) from public;
 revoke all on function public.player_rank(text, uuid) from public;
 revoke all on function public._hash(text) from public, anon, authenticated;
-grant execute on function public.register_player(uuid, text, text) to anon, authenticated;
-grant execute on function public.submit_score(uuid, text, text, integer, integer, jsonb) to anon, authenticated;
+grant execute on function public.register_player(uuid, text, text, integer) to anon, authenticated;
+grant execute on function public.submit_score(uuid, text, text, integer, integer, integer, jsonb) to anon, authenticated;
 grant execute on function public.player_rank(text, uuid) to anon, authenticated;
 
 -- Limpieza: borrar circuitos de hace más de 30 días (opcional, ejecutar de vez en cuando)

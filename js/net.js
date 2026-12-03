@@ -19,19 +19,19 @@ async function get(q) {
   return r.json();
 }
 
-export async function register(me, name) {
-  return rpc('register_player', { p_id: me.id, p_secret: me.secret, p_name: name });
+export async function register(me, name, avatar) {
+  return rpc('register_player', { p_id: me.id, p_secret: me.secret, p_name: name, p_avatar: avatar | 0 });
 }
-export async function submit(me, track, ms, car, ghost) {
-  return rpc('submit_score', { p_id: me.id, p_secret: me.secret, p_track: track, p_time: ms, p_car: car, p_ghost: ghost });
+export async function submit(me, track, ms, car, avatar, ghost) {
+  return rpc('submit_score', { p_id: me.id, p_secret: me.secret, p_track: track, p_time: ms, p_car: car, p_avatar: avatar | 0, p_ghost: ghost });
 }
 export async function rank(me, track) {
   return rpc('player_rank', { p_track: track, p_id: me.id });
 }
 export async function top(track, limit = 100) {
-  return get(`scores?select=player_id,name,time_ms,car&track=eq.${encodeURIComponent(track)}&order=time_ms.asc,updated_at.asc&limit=${limit}`);
+  return get(`scores?select=player_id,name,time_ms,car,avatar&track=eq.${encodeURIComponent(track)}&order=time_ms.asc,updated_at.asc&limit=${limit}`);
 }
 export async function ghost(track, playerId) {
-  const r = await get(`scores?select=name,time_ms,car,ghost&track=eq.${encodeURIComponent(track)}&player_id=eq.${encodeURIComponent(playerId)}`);
+  const r = await get(`scores?select=name,time_ms,car,avatar,ghost&track=eq.${encodeURIComponent(track)}&player_id=eq.${encodeURIComponent(playerId)}`);
   return r[0] || null;
 }

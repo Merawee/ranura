@@ -1,4 +1,5 @@
-// Generación del circuito diario y geometría de carriles.
+// Generación del circuito diario: circuitos grandes que pueden cruzarse
+// sobre sí mismos (con puente), muestreados cada DS unidades.
 export const W = 36;        // semiancho de la pista (3 carriles de 24)
 export const LANE = 24;
 export const DS = 2;        // separación entre muestras de la línea central
@@ -61,14 +62,12 @@ function smooth(pts, passes) {
   }
   return p;
 }
-
 function normalize(pts, w, h) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
   const s = 1 / Math.max((x1 - x0) / w, (y1 - y0) / h), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   return pts.map((p) => ({ x: (p.x - cx) * s, y: (p.y - cy) * s }));
 }
-
 function geometry(pts) {
   const n = pts.length;
   const tx = new Float32Array(n), ty = new Float32Array(n), k = new Float32Array(n);
@@ -91,71 +90,163 @@ function geometry(pts) {
   return { tx, ty, k };
 }
 
-function valid(pts, k, minR) {
-  const n = pts.length;
-  for (let i = 0; i < n; i++) if (Math.abs(k[i]) > 1 / minR) return false;
-  const need = 2 * W + 34, gap = Math.ceil(170 / DS);
+// Formas base. Algunas se cruzan consigo mismas (ocho, lazo, etc.).
+const SHAPES = {
+  loop: (t) => [Math.cos(t), Math.sin(t)],
+  eight: (t) => [Math.cos(t), Math.sin(2 * t) * 0.5],
+  limacon: (t) => { const r = 0.3 + Math.cos(t); return [r * Math.cos(t), r * Math.sin(t)]; },
+  wave: (t) => [Math.cos(t), Math.sin(3 * t) * 0.5],
+  knot: (t) => [Math.sin(t) + 2 * Math.sin(2 * t), Math.cos(t) - 2 * Math.cos(2 * t)],
+};
+const MIX = {
+  sprint: [['loop', 0.45], ['eight', 0.3], ['limacon', 0.25]],
+  pro: [['loop', 0.22], ['eight', 0.22], ['limacon', 0.18], ['wave', 0.2], ['knot', 0.18]],
+};
+function pick(rng, list) {
+  let r = rng(), acc = 0;
+  for (const [k, w] of list) { acc += w; if (r < acc) return k; }
+  return list[0][0];
+}
+
+function segX(a, b, c, d) {
+  const r = { x: b.x - a.x, y: b.y - a.y }, s = { x: d.x - c.x, y: d.y - c.y };
+  const den = r.x * s.y - r.y * s.x;
+  if (Math.abs(den) < 1e-9) return false;
+  const u = ((c.x - a.x) * s.y - (c.y - a.y) * s.x) / den, v = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / den;
+  return u >= 0 && u <= 1 && v >= 0 && v <= 1;
+}
+
+// Busca tramos cercanos que no sean vecinos. Solo se aceptan cruces limpios
+// (en X, con ángulo amplio); un tramo paralelo demasiado cerca invalida el circuito.
+function findCrossings(pts, tx, ty) {
+  const n = pts.length, need = 2 * W + 46, gap = Math.ceil(300 / DS);
+  const cell = need, grid = new Map();
+  const key = (cx, cy) => cx * 100003 + cy;
   for (let i = 0; i < n; i += 2) {
-    for (let j = i + gap; j < n; j += 2) {
-      if (n - (j - i) < gap) break;
-      if (dist(pts[i], pts[j]) < need) return false;
+    const p = pts[i], k = key(Math.floor(p.x / cell), Math.floor(p.y / cell));
+    let a = grid.get(k); if (!a) grid.set(k, (a = [])); a.push(i);
+  }
+  const pairs = [];
+  for (let i = 0; i < n; i += 2) {
+    const p = pts[i], cx = Math.floor(p.x / cell), cy = Math.floor(p.y / cell);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const a = grid.get(key(cx + dx, cy + dy)); if (!a) continue;
+      for (const j of a) {
+        if (j <= i) continue;
+        const dj = j - i; if (dj < gap || n - dj < gap) continue;
+        if (dist(p, pts[j]) < need) pairs.push([i, j]);
+      }
     }
   }
-  return true;
+  pairs.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cl = [];
+  for (const [i, j] of pairs) {
+    let c = cl.find((c) => i >= c.i0 - 40 && i <= c.i1 + 40 && j >= c.j0 - 40 && j <= c.j1 + 40);
+    if (!c) cl.push((c = { i0: i, i1: i, j0: j, j1: j }));
+    c.i0 = Math.min(c.i0, i); c.i1 = Math.max(c.i1, i); c.j0 = Math.min(c.j0, j); c.j1 = Math.max(c.j1, j);
+  }
+  const out = [];
+  for (const c of cl) {
+    let hit = null;
+    for (let i = c.i0 - 6; i <= c.i1 + 6 && !hit; i++) {
+      const a = pts[(i + n) % n], b = pts[(i + 1 + n) % n];
+      for (let j = c.j0 - 6; j <= c.j1 + 6; j++) {
+        if (segX(a, b, pts[(j + n) % n], pts[(j + 1 + n) % n])) { hit = [(i + n) % n, (j + n) % n]; break; }
+      }
+    }
+    if (!hit) return null;                       // tramos paralelos demasiado juntos
+    const [i, j] = hit;
+    const cos = Math.abs(tx[i] * tx[j] + ty[i] * ty[j]);
+    const ang = Math.acos(Math.min(1, cos));
+    if (ang < 0.85) return null;                 // cruce demasiado oblicuo
+    if ((c.i1 - c.i0) * DS > (2 * need) / Math.sin(ang) + 60) return null;
+    out.push({ i, j, x: pts[i].x, y: pts[i].y, ang });
+  }
+  for (let a = 0; a < out.length; a++) for (let b = a + 1; b < out.length; b++) if (dist(out[a], out[b]) < 320) return null;
+  return out;
 }
+
+const SIZE = { sprint: { rx: 700, ry: 940, minR: 105 }, pro: { rx: 760, ry: 1020, minR: 82 } };
 
 // mode: 'sprint' | 'pro'
 export function buildTrack(dayId, mode) {
-  const seed = hashStr(dayId + ':' + mode + ':ranura');
-  for (let attempt = 0; attempt < 80; attempt++) {
+  const seed = hashStr(dayId + ':' + mode + ':ranura2');
+  const pro = mode === 'pro';
+  const { rx, ry, minR } = SIZE[mode];
+  const want = pick(mulberry32(seed), MIX[mode]);
+  for (let attempt = 0; attempt < 400; attempt++) {
     const rng = mulberry32(seed + attempt * 7919);
-    const pro = mode === 'pro';
-    const n = pro ? 9 + Math.floor(rng() * 5) : 6 + Math.floor(rng() * 4);
-    const rx = 390, ry = 590, ctrl = [];
-    const rot = rng() * Math.PI * 2;
+    const shape = attempt < 250 ? want : 'loop';
+    const f = SHAPES[shape];
+    const n = (pro ? 14 : 10) + Math.floor(rng() * 6);
+    const rot = rng() * Math.PI * 2, cr = Math.cos(rot), sr = Math.sin(rot);
+    const jit = (pro ? 0.26 : 0.16) * (shape === 'loop' ? 1 : 0.55);
+    const ctrl = [];
     for (let i = 0; i < n; i++) {
-      const th = rot + ((i + (rng() - 0.5) * 0.55) / n) * Math.PI * 2;
-      let r = pro ? 0.38 + rng() * 0.62 : 0.45 + rng() * 0.55;
-      if (pro && rng() < 0.25) r *= 0.6; // horquillas
-      ctrl.push({ x: Math.cos(th) * r * rx, y: Math.sin(th) * r * ry });
+      const t = ((i + (rng() - 0.5) * 0.5) / n) * Math.PI * 2;
+      let [x, y] = f(t);
+      let m = 1 + (rng() - 0.5) * 2 * jit;
+      if (shape === 'loop' && pro && rng() < 0.22) m *= 0.55;     // horquillas
+      x = x * m + (rng() - 0.5) * jit * 0.6; y = y * m + (rng() - 0.5) * jit * 0.6;
+      ctrl.push({ x: x * cr - y * sr, y: x * sr + y * cr });
     }
-    let pts = resample(spline(ctrl, 40), DS);
-    const minR = pro ? 58 : 80;
-    let g, mk = 0;
-    // suaviza hasta que ninguna curva sea más cerrada que minR, reescalando al tamaño objetivo
+    // se suaviza en una malla gruesa (12 u) y se interpola fino al final
+    let crs = resample(normalize(spline(ctrl, 24), rx * 2, ry * 2), 12), pts, g, mk = 0, ok = false;
     for (let pass = 0; pass < 40; pass++) {
-      pts = resample(normalize(smooth(pts, 10), rx * 2, ry * 2), DS);
+      crs = resample(normalize(smooth(crs, 3), rx * 2, ry * 2), 12);
+      pts = resample(spline(crs, 6), DS);
       g = geometry(pts);
       mk = 0; for (const k of g.k) mk = Math.max(mk, Math.abs(k));
-      if (1 / mk >= minR && pass >= 1) break;
+      if (1 / mk >= minR) { ok = true; break; }
     }
-    if (!pro && 1 / mk > 165 && attempt < 60) continue; // evita óvalos sin gracia
+    if (!ok) continue;
+    if (!pro && shape === 'loop' && 1 / mk > 220 && attempt < 350) continue;            // nada de óvalos sosos
     if (rng() < 0.5) { pts.reverse(); g = geometry(pts); }
-    if (!valid(pts, g.k, minR * 0.98)) continue;
     // salida en la recta más larga
-    const m = pts.length, win = 50;
+    const m = pts.length, win = 60;
     let best = 0, bestV = Infinity;
-    for (let i = 0; i < m; i++) {
+    for (let i = 0; i < m; i += 2) {
       let s = 0;
       for (let o = -win; o <= win / 2; o++) s += Math.abs(g.k[(i + o + m) % m]);
       if (s < bestV) { bestV = s; best = i; }
     }
     pts = pts.slice(best).concat(pts.slice(0, best));
     g = geometry(pts);
-    return finish(pts, g, dayId, mode, rng);
+    const xs = findCrossings(pts, g.tx, g.ty);
+    if (!xs) continue;
+    if (shape !== 'loop' && xs.length === 0) continue;  // la forma pedía cruce
+    if (xs.length > (pro ? 3 : 2)) continue;
+    const clear = Math.ceil(320 / DS);
+    const near0 = (i) => Math.min(i, m - i) < clear;
+    if (xs.some((c) => near0(c.i) || near0(c.j))) continue;
+    return finish(pts, g, xs, dayId, mode, rng, shape);
   }
   throw new Error('no track');
 }
 
-function finish(pts, g, dayId, mode, rng) {
+function finish(pts, g, xs, dayId, mode, rng, shape) {
   const n = pts.length;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const p of pts) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }
-  const t = {
-    dayId, mode, id: dayId + '-' + mode, n, L: n * DS, pts, tx: g.tx, ty: g.ty, k: g.k,
+  const bridges = xs.map((c) => {
+    const up = rng() < 0.5 ? c.i : c.j;
+    const half = Math.ceil(((W + 22) / Math.sin(c.ang) + 46) / DS);
+    return { c: up, a: up - half, b: up + half, x: c.x, y: c.y };
+  });
+  return {
+    dayId, mode, shape, id: dayId + '-' + mode, n, L: n * DS, pts, tx: g.tx, ty: g.ty, k: g.k, bridges,
     box: { x0: minX, y0: minY, x1: maxX, y1: maxY }, seed: Math.floor(rng() * 1e9),
   };
-  return t;
+}
+
+// ¿Está la posición s (en unidades) sobre un puente?
+export function onBridge(t, s) {
+  const i = ((Math.floor(s / DS) % t.n) + t.n) % t.n;
+  for (const b of t.bridges) {
+    const a = ((b.a % t.n) + t.n) % t.n, len = b.b - b.a;
+    if ((((i - a) % t.n) + t.n) % t.n <= len) return true;
+  }
+  return false;
 }
 
 // muestreo continuo a lo largo de la pista (s en unidades, puede pasar de L)

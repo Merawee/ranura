@@ -5,16 +5,16 @@ import { W, DS, sample } from './track.js';
 export const STEP = 1 / 240;
 export const LAPS = 2;
 export const P = {
-  VMAX: 345,      // velocidad máxima (u/s)
-  ACC: 360,       // aceleración base
-  BRAKE: 250,     // frenada al soltar
+  VMAX: 620,      // velocidad máxima (u/s)
+  ACC: 470,       // aceleración base
+  BRAKE: 560,     // frenada al soltar
   DRAG: 0.55,     // frenada proporcional a la velocidad al soltar
-  ROLL: 0.04,     // rozamiento con gas
-  G: 300,         // agarre lateral (u/s²)
-  SLIDE: 165,     // velocidad de derrape por exceso de agarre
-  CREEP: 20,      // deriva hacia el interior cuando se va despacio en curva
+  ROLL: 0.03,     // rozamiento con gas
+  G: 1050,        // agarre lateral (u/s²)
+  SLIDE: 300,     // velocidad de derrape por exceso de agarre
+  CREEP: 26,      // deriva hacia el interior cuando se va despacio en curva
   INNER: 24,      // centro del carril interior
-  CRASH_T: 1.05,  // segundos fuera de pista
+  CRASH_T: 1.0,   // segundos fuera de pista
 };
 
 export function newCar() {
@@ -48,7 +48,7 @@ export function step(t, c, throttle) {
   if (alat > P.G && sgn !== 0) {
     const ex = (alat - P.G) / P.G;
     c.ex = ex;
-    ddot = -sgn * Math.min(P.SLIDE * ex + 14, 280);
+    ddot = -sgn * Math.min(P.SLIDE * ex + 20, 420);
     c.v -= c.v * 0.55 * Math.min(ex, 1.5) * dt; // el derrape come velocidad
   } else if (Math.abs(k) > 1 / 450 && alat < 0.5 * P.G && sgn * c.d < P.INNER) {
     ddot = sgn * P.CREEP * (1 - alat / (0.5 * P.G));
@@ -100,7 +100,7 @@ export function simulateBot(t) {
   const c = newCar(), bot = makeBot(t), ghost = [];
   const goal = t.L * LAPS;
   let ticks = 0, prev = 0;
-  while (c.s < goal && ticks < 240 * 300) {
+  while (c.s < goal && ticks < 240 * 400) {
     if (ticks % 8 === 0) ghost.push([Math.round(c.s * 10) / 10, Math.round(c.d)]);
     prev = c.s;
     step(t, c, bot(c));
