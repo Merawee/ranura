@@ -28,8 +28,8 @@ Es un juego original, inspirado en la mecánica de "Race Time" (PeopleFun, ya ce
 - Supabase: proyecto propio "ranura" (ref nphijuaqzhuhkxcqlgxx, org Mera), contraseña de la BD en `.env.local`. No mezclar con otros proyectos (instrucción del usuario). Se pausó aiddocs para liberar la plaza gratis.
 
 ## Estado (2026-12-02)
-- Versión 2 escrita y probada en local (móvil simulado y escritorio, carrera completa con `?auto`, garaje, ruleta, perfil, sin errores de JS).
-- Pendiente de publicar: hay que aplicar `supabase/schema.sql` (añade `avatar` y cambia la firma de las RPC) y, en el mismo momento, subir el código, porque la v1 publicada llama a la RPC antigua.
+- Versión 2 publicada el 2026-12-03 (commit b842d41) con el esquema nuevo aplicado. Probada en local y en la web publicada contra el Supabase real (registro, envío y tabla). Los datos de prueba `Zz*` están borrados.
+- Pendiente: que el usuario la pruebe en su móvil y ajustar el tacto (parámetros en `P` de `js/physics.js`) y los umbrales de medalla (`th3`/`th2` en `getT`).
 - Límite conocido: el tiempo lo calcula el cliente. El servidor solo valida rangos, el día y el tamaño del fantasma. Mejora posible: volver a simular el fantasma en el servidor.
 - Para probar la física sin navegador: importar `js/track.js` y `js/physics.js` desde Node (`type: module`).
 - Para cambiar el esquema: editar `supabase/schema.sql` y ejecutarlo con la Management API (`POST /v1/projects/<ref>/database/query`, con el token de `~/.supabase/access-token`).
