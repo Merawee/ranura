@@ -200,7 +200,7 @@ function noise(dur = 0.35, vol = 0.25) {
   s.buffer = b; s.connect(g); g.connect(ac.destination); s.start();
 }
 // Celebración al cruzar la meta final y voz al descarrilar (si no cargan, suena lo sintetizado)
-const CLIPS = { win: 'sonidos/meta.mp3?v=2', f1: 'sonidos/fuera1.mp3?v=3', f2: 'sonidos/fuera2.mp3?v=3', f3: 'sonidos/fuera3.mp3?v=3', f4: 'sonidos/fuera4.mp3?v=3' }, clipBuf = {}, clipNow = {};
+const CLIPS = { win: 'sonidos/meta.mp3?v=2', f1: 'sonidos/fuera1.mp3?v=3', f2: 'sonidos/fuera2.mp3?v=3', f3: 'sonidos/fuera3.mp3?v=4', f4: 'sonidos/fuera4.mp3?v=4' }, clipBuf = {}, clipNow = {};
 function loadClips() {
   for (const [k, url] of Object.entries(CLIPS)) {
     fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null))

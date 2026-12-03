@@ -1,3 +1,3 @@
 meta.mp3: celebración al cruzar la meta final ("HUS HUS HUS", recortado de un TikTok que pasó el usuario, sin la voz del principio ni del final).
 Si falta, suena el pitido sintetizado de siempre.
-fuera1-4.mp3: frases al descarrilar, una por salida y alternándose ("¡Puto malo de mierda!", "¡Espabila!", "¡Eres la peste, colega!", "¡La Erika juega mejor que tú!"). Voz neuronal es-ES-AlvaroNeural (edge-tts), pedidas por el usuario el 2026-12-03.
+fuera1-4.mp3: frases al descarrilar, una por salida y alternándose ("¡Puto malo de mierda!", "¡Espabila!", "¡Eres la peste colega!", "¡Hasta la Erika juega mejor que tú!"). Voz neuronal es-ES-AlvaroNeural (edge-tts), pedidas por el usuario el 2026-12-03.
