@@ -223,6 +223,14 @@ function clip(k, vol = 1) {
   return true;
 }
 // Sonido al descarrilar: el «Fahhhh» del TikTok que pasó el usuario (2026-12-03), siempre el mismo
+function flashImg() {
+  const el = document.getElementById('flash'); if (!el) return;
+  el.style.visibility = 'visible';
+  const t0 = performance.now();
+  // 10 ms; se espera a que se pinte al menos un fotograma para que llegue a verse
+  // el primer rAF corre justo antes de pintar: se salta para que el fotograma se pinte con la imagen
+  requestAnimationFrame(() => requestAnimationFrame(function f() { if (performance.now() - t0 >= 10) el.style.visibility = 'hidden'; else requestAnimationFrame(f); }));
+}
 function voz() {
   try { clipNow.fuera?.stop(); } catch {} try { clipEl.fuera?.pause(); } catch {}
   clip('fuera', 1);
@@ -285,7 +293,7 @@ function tick() {
   const r = step(T, car, throttle);
   ticks++;
   if (ticks === 240) lights = 0;
-  if (r === 'crash') { car.bridge = onBridge(T, car.s); noise(0.2, 0.08); voz(); buzz(60); banner('¡FUERA!', 800); }
+  if (r === 'crash') { car.bridge = onBridge(T, car.s); noise(0.2, 0.08); voz(); flashImg(); buzz(60); banner('¡FUERA!', 800); }
   const lap = Math.floor(car.s / T.L);
   if (lap > lapBefore) {
     const f = (lap * T.L - prevCar.s) / Math.max(1e-6, car.s - prevCar.s);

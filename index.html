@@ -194,10 +194,12 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 @keyframes wob{from{transform:scale(.92)}to{transform:scale(1.05)}}
 @keyframes pop{0%{transform:scale(.3)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
 .pop{animation:pop .45s ease-out}
+#flash{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;object-fit:cover;z-index:9999;pointer-events:none;visibility:hidden}
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
+<img id="flash" src="sonidos/flash.jpg?v=1" alt="">
 
 <div id="home" class="hide">
   <div id="top">
@@ -357,6 +359,6 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 </div>
 
 <div id="toast"></div>
-<script type="module" src="js/main.js?v=20261203q"></script>
+<script type="module" src="js/main.js?v=20261203r"></script>
 </body>
 </html>
