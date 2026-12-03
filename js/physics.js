@@ -1,6 +1,9 @@
-// Física de un coche de ranura: acelerar manteniendo, frenar soltando,
-// el coche va siempre por el carril central; derrapa hacia fuera si se supera
-// el agarre y vuelve al carril al recuperarlo; salida si se cruza el borde.
+// Física: acelerar manteniendo, frenar soltando; salida si se cruza el borde.
+// Dos modos según el circuito (t.free):
+//  - clásico (días antiguos): el coche vuelve siempre al carril central.
+//  - libre: el coche se mueve por los 3 carriles. Si va demasiado rápido en una
+//    curva se abre hacia fuera; al soltar en una curva se cierra hacia dentro
+//    (por dentro el recorrido es más corto). Con gas y agarre mantiene su carril.
 import { W, DS, sample } from './track.js';
 
 export const STEP = 1 / 240;
@@ -16,6 +19,10 @@ export const P = {
   RET: 7,        // vuelta al carril tras un derrape (1/s)
   RETMAX: 180,   // velocidad máxima de vuelta al carril (u/s)
   CRASH_T: 1.0,   // segundos fuera de pista
+  // modo libre
+  TUCK: 120,      // velocidad máxima de cierre hacia dentro al soltar en curva (u/s)
+  LAT: 9,         // inercia lateral (1/s): cuanto más alto, más rápido responde
+  EDGE: 8,        // sin derrape el coche no pasa de W - EDGE del centro
 };
 
 export function newCar() {
@@ -46,18 +53,25 @@ export function step(t, c, throttle) {
   const sgn = Math.sign(k);
   let ddot = 0;
   c.ex = 0;
-  if (alat > P.G && sgn !== 0) {
+  const slide = alat > P.G && sgn !== 0;
+  if (slide) {
     const ex = (alat - P.G) / P.G;
     c.ex = ex;
     ddot = -sgn * Math.min(P.SLIDE * ex + 20, 420);
     c.v -= c.v * 0.55 * Math.min(ex, 1.5) * dt; // el derrape come velocidad
-  } else if (c.d !== 0) {
+  }
+  if (t.free) {
+    // al soltar en curva el coche se cierra hacia dentro (más fuerte cuanto más cerrada)
+    if (!slide && !throttle && sgn !== 0 && c.v > 5) ddot = sgn * P.TUCK * Math.min(1, Math.abs(k) * 110);
+    ddot = c.ddot + (ddot - c.ddot) * (1 - Math.exp(-P.LAT * dt));
+  } else if (!slide && c.d !== 0) {
     // con agarre, el coche vuelve a su carril (el central): nunca cambia solo
     ddot = Math.max(-P.RETMAX, Math.min(P.RETMAX, -c.d * P.RET));
     if (Math.abs(c.d) < 0.3) { c.d = 0; ddot = 0; }
   }
   c.ddot = ddot;
   c.d += ddot * dt;
+  if (t.free && !slide && Math.abs(c.d) > W - P.EDGE) { c.d = Math.sign(c.d) * (W - P.EDGE); if (c.d * c.ddot > 0) c.ddot = 0; }
   c.sgn = sgn || c.sgn;
   c.s += (c.v / den) * dt;
 
@@ -84,13 +98,18 @@ export function step(t, c, throttle) {
 export function makeBot(t, margin = 0.97) {
   const n = t.n, vs = new Float32Array(n);
   for (let i = 0; i < n; i++) vs[i] = Math.abs(t.k[i]) < 1e-5 ? 9999 : Math.sqrt((P.G * margin) / Math.abs(t.k[i]));
+  const vAt = (i, d) => {
+    if (!t.free || !d) return vs[i];
+    const k = Math.abs(t.k[i] / Math.max(0.25, 1 - t.k[i] * d));
+    return k < 1e-5 ? 9999 : Math.sqrt((P.G * margin) / k);
+  };
   return (c) => {
     if (c.crash > 0) return false;
     const i0 = Math.floor(c.s / DS);
     const look = Math.ceil((c.v * c.v) / (2 * P.BRAKE) / DS) + 6;
     let lim = 9999;
     for (let j = 0; j < look; j++) {
-      const v = vs[(i0 + j) % n], x = j * DS;
+      const v = vAt((i0 + j) % n, c.d), x = j * DS;
       const braking = P.BRAKE + P.DRAG * v * 0.5;
       const l = Math.sqrt(v * v + 2 * braking * x);
       if (l < lim) lim = l;

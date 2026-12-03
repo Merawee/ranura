@@ -38,7 +38,7 @@ const me = () => ({ id: store.id, secret: store.secret });
 const tracks = {}, shapes = {};
 // solo el trazado y el mundo (para nombres de días pasados)
 function getShape(day) {
-  if (!shapes[day]) { const m = mapForDay(day), t = buildTrack(m.seed, m.mode, m.from); shapes[day] = { t, w: buildWorld(t) }; }
+  if (!shapes[day]) { const m = mapForDay(day), t = buildTrack(m.seed, m.mode, m.from); t.free = true; shapes[day] = { t, w: buildWorld(t) }; }
   return shapes[day];
 }
 function getT(day) {
