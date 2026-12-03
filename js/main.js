@@ -227,9 +227,9 @@ function flashImg() {
   const el = document.getElementById('flash'); if (!el) return;
   el.style.visibility = 'visible';
   const t0 = performance.now();
-  // 10 ms; se espera a que se pinte al menos un fotograma para que llegue a verse
+  // 30 ms; se espera a que se pinte al menos un fotograma para que llegue a verse
   // el primer rAF corre justo antes de pintar: se salta para que el fotograma se pinte con la imagen
-  requestAnimationFrame(() => requestAnimationFrame(function f() { if (performance.now() - t0 >= 10) el.style.visibility = 'hidden'; else requestAnimationFrame(f); }));
+  requestAnimationFrame(() => requestAnimationFrame(function f() { if (performance.now() - t0 >= 30) el.style.visibility = 'hidden'; else requestAnimationFrame(f); }));
 }
 function voz() {
   try { clipNow.fuera?.stop(); } catch {} try { clipEl.fuera?.pause(); } catch {}
