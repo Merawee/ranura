@@ -44,6 +44,7 @@ El usuario lo pidió el 2026-12-03, para ahora y para cualquier cambio futuro.
 - Supabase: proyecto propio "ranura" (ref nphijuaqzhuhkxcqlgxx, org Mera), contraseña de la BD en `.env.local`. No mezclar con otros proyectos (instrucción del usuario). Se pausó aiddocs para liberar la plaza gratis.
 
 ## Estado (2026-12-03)
+- 2026-12-04, a petición del usuario: en carrera solo sale el fantasma del líder (rival por defecto); la sombra de «Tu récord» solo aparece si no hay otro fantasma (`main.js` ~línea 612). `main.js` en `20261204n`.
 - 2026-12-04, a petición del usuario:
   - **6 rarezas por precio** (`RARITY`/`RAR_ORDER` en `js/vehicles.js`; se calculan al final del catálogo): común ≤ 960, especial ≤ 1600, super especial ≤ 2240, épico (resto y «solo ruleta»), mítico (legendarios de antes ≤ 14 400) y legendario (≥ 15 200). `leg` sigue marcando míticos y legendarios (aura, `LEGS`, premio semanal). **8 legendarios nuevos** al final (ids 94–101): 102 vehículos.
   - **Ruleta**: sale cualquier vehículo que no tengas. Rareza primero (`TIER_P`: 45/25/15/9/5 y legendario siempre 1 %, repartiendo entre las que te falten) y luego uno al azar de esa rareza (`tierProbs`, `pickW`, `spinPct`).

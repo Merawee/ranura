@@ -609,7 +609,8 @@ function render(alpha, dt) {
     const gs = [];
     const mine = pb();
     if (rival && rival.ghost) gs.push({ g: rival.ghost, name: rival.name, car: rival.car, key: 'rival' });
-    if (mine && !(rival && rival.ghost === mine.ghost)) gs.push({ g: mine.ghost, name: 'Tu récord', car: store.veh, key: 'pb' });
+    // solo el fantasma del líder; el récord personal solo sale si no hay otro rival
+    if (mine && !(rival && rival.ghost)) gs.push({ g: mine.ghost, name: 'Tu récord', car: store.veh, key: 'pb' });
     if (state !== 'done') for (const x of gs) {
       const q = ghostAt(x.g, t) || (t > 0 ? null : { s: 0, d: x.g[0]?.[1] || 0, v: 0, dd: 0 });
       if (!q) continue;
