@@ -265,9 +265,11 @@ function startRace() {
   ticks = 0; countT = 0; lapTimes = []; ghostRec = []; finishTime = 0; acc = 0; lights = 0;
   trails.clear(); skids.length = 0;
   state = 'count';
-  store.races++;
-  store.tries = { [TR.id]: ((store.tries || {})[TR.id] | 0) + 1 };   // intentos del mapa de hoy; se reinicia con cada mapa
-  save();
+  if (!AUTO) {   // el piloto automático (pruebas) no cuenta carreras ni intentos
+    store.races++;
+    store.tries = { [TR.id]: ((store.tries || {})[TR.id] | 0) + 1 };   // intentos del mapa de hoy; se reinicia con cada mapa
+    save();
+  }
   $('hLap').textContent = `VUELTA 1/${LAPS}`; $('hTime').textContent = '00.00'; $('hDelta').textContent = '';
   const h = $('hint'); h.classList.toggle('hide', store.races > 3); h.style.opacity = 1;
   if (!rival || rival.auto) { pickDefaultRival(); loadBoard(TR.id); }
@@ -325,11 +327,13 @@ async function finish() {
   state = 'done';
   ghostRec.push([Math.round(T.L * LAPS * 10) / 10, Math.round(car.d)]);
   const time = finishTime, ms = Math.round(time * 1000);
-  const old = pb(), improved = !old || ms < old.ms;
+  const old = pb(), improved = !AUTO && (!old || ms < old.ms);
   if (improved) store.pb[TR.id] = { ms, ghost: ghostRec };
   const medal = medalFor(TR, time);
-  const h = store.hist[TR.id] ||= { day: TR.day, ms, medal: 0 };
-  let coins = 5, xp = 20 + medal * 10;
+  // el piloto automático (?auto, solo pruebas) no da premios ni guarda récords: así no se pueden
+  // sacar monedas, medallas ni un récord del bot que luego se enviaría con flushPending
+  const h = AUTO ? { ms, medal: 3 } : (store.hist[TR.id] ||= { day: TR.day, ms, medal: 0 });
+  let coins = AUTO ? 0 : 5, xp = AUTO ? 0 : 20 + medal * 10;
   if (medal > h.medal) {
     for (let m = h.medal + 1; m <= medal; m++) { coins += [0, 10, 25, 50][m]; store.meds[m - 1]++; }
     h.medal = medal;
@@ -337,14 +341,14 @@ async function finish() {
   if (improved && old) coins += 5;
   h.ms = Math.min(h.ms, ms);
   const lvBefore = levelInfo(store.xp).lv;
-  store.xp += xp; addCoins(coins); addPink(RACE_PINK);
-  save();
+  if (!AUTO) { store.xp += xp; addCoins(coins); addPink(RACE_PINK); save(); }
   if (!clip('win')) improved ? chime() : beep(520, 0.25, 0.12, 'triangle');
 
   $('rTime').textContent = fmt(time);
   const tag = $('rTag');
   if (improved && old) { tag.textContent = 'NUEVO RÉCORD PERSONAL'; tag.className = 'tag ok'; }
   else if (improved) { tag.textContent = 'PRIMER TIEMPO DEL DÍA'; tag.className = 'tag ok'; }
+  else if (AUTO) { tag.textContent = 'PILOTO AUTOMÁTICO · NO CUENTA'; tag.className = 'tag'; }
   else { tag.textContent = `Tu récord: ${fmt(old.ms / 1000)} (+${(time - old.ms / 1000).toFixed(2)})`; tag.className = 'tag'; }
   const sp = $('rSplits'); sp.textContent = '';
   lapTimes.forEach((l, i) => { const s = document.createElement('span'); s.textContent = `V${i + 1} ${fmt(l)}`; sp.append(s); });
@@ -352,7 +356,7 @@ async function finish() {
   $('rMedal').className = 'mico m' + medal; $('rMedal').textContent = '★';
   $('rMedalName').textContent = 'Medalla ' + MEDAL[medal];
   $('rNext').textContent = medal === 3 ? '¡La mejor medalla!' : `${MEDAL[medal + 1]}: baja de ${fmt(medal === 2 ? TR.th3 : TR.th2)}`;
-  $('rCoins').textContent = '+' + coins; $('rPink').textContent = '+' + RACE_PINK; $('rXp').textContent = `+${xp} XP`;
+  $('rCoins').textContent = '+' + coins; $('rPink').textContent = '+' + (AUTO ? 0 : RACE_PINK); $('rXp').textContent = `+${xp} XP`;
   const li = levelInfo(store.xp);
   $('rLevel').textContent = li.lv > lvBefore ? `¡SUBES A NIVEL ${li.lv}!` : `Nivel ${li.lv} · ${li.rest} / ${li.need} XP`;
   $('rBar').style.width = '0';
@@ -364,6 +368,8 @@ async function finish() {
   if (!net.online || AUTO) return;               // el piloto automático nunca puntúa
   try {
     const r = improved ? await submitScore(ms) : await net.rank(me(), TR.id);
+    // carrera empezada antes de medianoche y terminada después: el servidor ya no acepta el mapa de ayer
+    if (r && r.error === 'track') { $('rPlace').textContent = 'El mapa de ayer ya se cerró: este tiempo no entra en la tabla'; return; }
     if (r && r.rank) { $('rPlace').textContent = `Puesto ${r.rank} de ${r.total} hoy` + ($('rPlace').textContent ? ' · ' + $('rPlace').textContent : ''); h.rank = r.rank; h.total = r.total; save(); }
     loadBoard(TR.id);
   } catch { store.pending = true; save(); }
@@ -735,7 +741,7 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
-  if ([' ', 'ArrowUp', 'w', 'W'].includes(e.key)) { keyDown = true; audioInit(); e.preventDefault(); if (state === 'menu' && !$('home').classList.contains('hide')) startRace(); }
+  if ([' ', 'ArrowUp', 'w', 'W'].includes(e.key)) { keyDown = true; audioInit(); e.preventDefault(); if (state === 'menu' && !$('home').classList.contains('hide') && ['pMsg', 'pGift', 'pRival', 'pSet'].every((id) => $(id).classList.contains('hide'))) startRace(); }
   else if ((e.key === 'r' || e.key === 'R') && (racing() || state === 'done')) startRace();
   else if (e.key === 'Escape' && (racing() || state === 'watch')) exitToMenu();
   else if (e.key === 'Enter' && state === 'done') startRace();
