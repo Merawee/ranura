@@ -86,7 +86,8 @@ export const streakAlive = (store, day) => !!store.streak && (store.streak.last 
 // Al subir de nivel se abre un cofre. Cada 5 niveles trae una estela y cada 10 un vehículo (siempre que te falte).
 export function chestFor(store, lv, seed) {
   const r = rng(`chest:${seed}:${lv}`);
-  const c = { lv, gold: 120 + 15 * lv, pink: 40 + 5 * lv, gems: 0, trail: null, car: null };
+  // oro: 120 + 15 por nivel, como mucho 200 (usuario, 2026-12-04; antes subía sin tope: 300 en el nivel 12)
+  const c = { lv, gold: Math.min(200, 120 + 15 * lv), pink: 40 + 5 * lv, gems: 0, trail: null, car: null };
   if (r() < 0.2 || lv % 10 === 0) c.gems = 1;
   if (lv % 5 === 0) {
     const pool = TRAILS.filter((t) => t.price > 0 && !store.trOwned.includes(t.id) && RAR_ORDER.indexOf(t.rar) <= 3);
