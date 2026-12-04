@@ -36,7 +36,7 @@ function fixStore() {
   // progresión (2026-12-04): diamantes, pinturas, títulos y efectos de meta comprados; cofres desde el nivel actual
   store.gems ??= meta.GEM_START; store.paints ||= []; store.titles ||= []; store.fx ||= [];
   store.chestLv ??= levelInfo(store.xp).lv;
-  // divisiones (2026-12-05): la de ahora y la de cada semana (el servidor la lee de la copia en la nube para la liga)
+  // divisiones (2026-12-05, quitadas el 2026-12-04 a petición del usuario): se conservan los datos, ya no se usan
   store.div ||= 'bronce'; store.divs ||= {}; store.divs[weekStart(today())] ||= store.div;
   store.duelS ||= { w: 0, l: 0, d: 0 };   // duelos ganados, perdidos y empatados
   if (!store.owned.includes(store.veh)) store.veh = store.owned[0] ?? 0;
@@ -564,37 +564,21 @@ async function settleAll() {
   if (settling) return; settling = true;
   try { await settleTournaments(); await settleWeeks(); } finally { settling = false; }
 }
-// Divisiones (2026-12-05): bronce → plata → oro → diamante. Cada semana se compite solo contra los de tu división;
-// al cerrarse, suben los 2 primeros y bajan los 2 últimos (o quien no puntuó). El 1.º gana según la división
-// (en la primera semana, la de todos en bronce, el legendario prometido).
-const DIVS = [['bronce', 'Bronce', '#e59a5f'], ['plata', 'Plata', '#c8d1de'], ['oro', 'Oro', '#ffc400'], ['diamante', 'Diamante', '#53d8ff']];
-const divName = (d) => (DIVS.find((x) => x[0] === d) || DIVS[0])[1];
-const divCol = (d) => (DIVS.find((x) => x[0] === d) || DIVS[0])[2];
-const divIdx = (d) => Math.max(0, DIVS.findIndex((x) => x[0] === d));
-const WEEK_PRIZE = { bronce: { gold: 2000, gems: 1 }, plata: { gold: 4000, gems: 2 }, oro: { leg: true, gems: 2 }, diamante: { leg: true, gems: 5 } };
+// Liga semanal (sin divisiones desde el 2026-12-04, a petición del usuario): todos juntos; el 1.º gana un legendario.
+const WEEK_PRIZE = { leg: true, gems: 2 };
 async function settleWeeks() {
   if (!net.online) return;
   for (const ws of pastWeeks(4).reverse()) {
     if (store.weeks[ws] || !dayClosed(weekEnd(ws))) continue;
-    const div = store.divs[ws] || (ws === START ? 'bronce' : store.div) || 'bronce';
-    let rows; try { rows = await net.weekDiv(ws, div); } catch { break; }
+    let rows; try { rows = await net.week(ws); } catch { break; }
     const tab = weekTable(rows), i = tab.findIndex((e) => e.player_id === store.id);
-    const rec = store.weeks[ws] = { pts: i >= 0 ? tab[i].pts : 0, rank: i >= 0 ? i + 1 : 0, total: tab.length, div };
-    // ascensos y descensos
-    const k = divIdx(div);
-    let nd = div;
-    if (i >= 0 && i < 2 && k < DIVS.length - 1 && (i === 0 || tab.length >= 3)) nd = DIVS[k + 1][0];
-    else if (k > 0 && (i < 0 || (tab.length >= 4 && i >= tab.length - 2))) nd = DIVS[k - 1][0];
-    const next = addDays(ws, 7);
-    if (nd !== div) { rec.to = nd; store.div = nd; store.divs[next] = nd; }
-    else if (!store.divs[next]) store.divs[next] = div;
-    if (nd !== div && i !== 0) message(divIdx(nd) > k ? '⬆️' : '⬇️', divIdx(nd) > k ? '¡SUBES DE DIVISIÓN!' : 'BAJAS DE DIVISIÓN', `Semana ${fmtWeek(ws)} · ${i >= 0 ? `${i + 1}.º de ${tab.length}` : 'sin puntos'} en ${divName(div)}<br><br>Ahora compites en <b style="color:${divCol(nd)}">${divName(nd)}</b>`);
+    const rec = store.weeks[ws] = { pts: i >= 0 ? tab[i].pts : 0, rank: i >= 0 ? i + 1 : 0, total: tab.length };
     if (i < 0 || i > 2) { save(); continue; }
     // premios del podio
     let prize = '';
     if (i === 0) {
       store.weekWins++;
-      const P = ws === START ? WEEK_PRIZE.oro : WEEK_PRIZE[div];
+      const P = WEEK_PRIZE;
       if (P.leg) {
         const pool = LEGS.filter((v) => !store.owned.includes(v.id));
         if (pool.length) { const v = pool[Math.floor(Math.random() * pool.length)]; store.owned.push(v.id); rec.car = v.id; prize = `<b>${v.name}</b><br><span class="muted">Vehículo legendario · ya está en tu garaje</span>`; }
@@ -603,7 +587,7 @@ async function settleWeeks() {
       } else { grant(P); prize = rewardText(P); }
     } else { const P = i === 1 ? { gold: 800, gems: 1 } : { gold: 400 }; grant(P); prize = rewardText(P); }
     save(); chime();
-    message(i === 0 ? '👑' : '🏅', i === 0 ? '¡CAMPEÓN DE LA SEMANA!' : `${i + 1}.º DE LA SEMANA`, `Semana ${fmtWeek(ws)} · división ${divName(div)} · ${rec.pts} punto${rec.pts !== 1 ? 's' : ''}<br><br>${prize}${rec.to ? `<br><span class="muted">Subes a ${divName(rec.to)}</span>` : ''}`);
+    message(i === 0 ? '👑' : '🏅', i === 0 ? '¡CAMPEÓN DE LA SEMANA!' : `${i + 1}.º DE LA SEMANA`, `Semana ${fmtWeek(ws)} · ${rec.pts} punto${rec.pts !== 1 ? 's' : ''}<br><br>${prize}`);
   }
 }
 
@@ -923,7 +907,7 @@ function refreshHome() {
   const p = pb();
   $('myInfo').textContent = '';   // a petición del usuario, encima de CORRER solo salen los intentos
   const nt = (store.tries || {})[TR.id] | 0;
-  if (gp) $('myTries').textContent = gpActive() ? (p ? `Tu mejor: ${fmt(p.ms / 1000)} · ${fmtDist(T.L * laps())} en total` : `${laps()} vueltas · ${fmtDist(T.L * laps())} · sábado y domingo`) : `Se corre el sábado ${fmtDay(gpShown())} y el domingo · premio: legendario + 3 diamantes`;
+  if (gp) $('myTries').textContent = gpActive() ? (p ? `Tu mejor: ${fmt(p.ms / 1000)} · ${fmtDist(T.L * laps())} en total` : `${laps()} vueltas · ${fmtDist(T.L * laps())} · sábado y domingo`) : `Se corre el sábado y el domingo · premio: legendario + 3 diamantes`;
   else $('myTries').textContent = `Intentos totales: ${nt}`;
   $('bRace').textContent = gp && !gpActive() ? 'ABRE EL SÁBADO' : 'CORRER';
   $('bRace').disabled = gp && !gpActive();
@@ -1074,7 +1058,6 @@ async function loadProfile(r) {
     $('rvFav').append(`★ Favorito: ${v.name} `, rb);
   } else $('rvFav').textContent = '☆ Sin coche favorito';
   $('rvTitle').textContent = p.title && meta.TITLE_MAP[p.title] ? meta.TITLE_MAP[p.title].name : '';
-  if (p.div) { const dv = document.createElement('span'); dv.className = 'rb'; dv.style.background = divCol(p.div); dv.textContent = 'Liga ' + divName(p.div); $('rvTitle').append(' ', dv); }
   const st = $('rvStats'); st.textContent = '';
   const legs = owned.filter((i) => VEH[i] && VEH[i].leg).length;
   for (const [t, val] of [['NIVEL', levelInfo(p.xp | 0).lv], ['% DE MARICONA', maricona(id) + '%'], ['DÍAS', p.days | 0],
@@ -1272,7 +1255,6 @@ $('bmWeek').onclick = () => { if (!$('bmWeek').classList.contains('sel')) openWe
 function boardTab(week) {
   $('bmDay').classList.toggle('sel', !week); $('bmWeek').classList.toggle('sel', week);
   $('wkStrip').classList.toggle('hide', !week); $('wkStrip').textContent = '';
-  $('wkDivs').classList.toggle('hide', !week);
 }
 $('bBoardBack').onclick = () => openHome();
 async function openBoard(d) {
@@ -1309,22 +1291,11 @@ async function openBoard(d) {
   if (!offline && store.pb[id] && !rows.some((r) => r.player_id === store.id)) net.rank(me(), id).then((r) => { if (r && r.rank && boardMode === m) foot.textContent = `Tu puesto: ${r.rank} de ${r.total}`; }).catch(() => {});
 }
 
-// liga semanal: cada día puntúan los 5 primeros (5·3·2·1·0) de cada división; el 1.º de la semana gana según la división
-let wkDiv = null;   // división que se está mirando (null = la mía en esa semana)
-async function openWeek(ws, div) {
-  const m = 'w' + ws + ':' + (div || ''), cur = ws === weekStart(day);
-  const myDiv = store.divs[ws] || (ws === START ? 'bronce' : store.div) || 'bronce';
-  div = div || myDiv; wkDiv = div;
+// liga semanal: cada día puntúan los 5 primeros (5·3·2·1·0) de todos los jugadores; el 1.º de la semana gana un legendario
+async function openWeek(ws) {
+  const m = 'w' + ws, cur = ws === weekStart(day);
   boardMode = m;
   boardTab(true);
-  // divisiones
-  const dv = $('wkDivs'); dv.textContent = ''; dv.classList.remove('hide');
-  for (const [id, name, col] of DIVS) {
-    const b = document.createElement('button'); b.className = 'chip' + (id === div ? ' sel' : ''); b.textContent = (id === myDiv ? '★ ' : '') + name;
-    if (id !== div) b.style.color = col;
-    b.onclick = () => { if (id !== div) openWeek(ws, id); };
-    dv.append(b);
-  }
   const box = $('bbTabs'); box.textContent = '';
   for (const w of [weekStart(day), ...pastWeeks(4)]) {
     const b = document.createElement('button'); b.className = 'chip' + (w === ws ? ' sel' : '');
@@ -1333,12 +1304,12 @@ async function openWeek(ws, div) {
     b.onclick = () => { if (w !== ws) openWeek(w); };
     box.append(b);
   }
-  $('bbName').textContent = `Liga semanal · ${fmtWeek(ws)} · ${divName(div)}`;
+  $('bbName').textContent = `Liga semanal · ${fmtWeek(ws)}`;
   showOnly('pBoard');
   const list = $('list'), foot = $('boardFoot');
   list.innerHTML = '<div class="empty">Cargando…</div>'; foot.textContent = '';
   let rows = null;
-  if (net.online) { try { rows = await net.weekDiv(ws, div); } catch {} }
+  if (net.online) { try { rows = await net.week(ws); } catch {} }
   if (boardMode !== m) return;
   if (!rows) { list.innerHTML = '<div class="empty">Sin conexión: la liga semanal necesita internet.</div>'; return; }
   // arriba: los 5 primeros de la semana con sus puntos de los días ya cerrados
@@ -1361,7 +1332,7 @@ async function openWeek(ws, div) {
   list.textContent = '';
   const live = rows.find((r) => !r.closed && r.player_id && rowPos(r) === 1);
   if (live) { const d = document.createElement('div'); d.className = 'live'; d.textContent = `${live.day === day ? 'Hoy' : fmtDay(live.day)} va ganando ${live.name} · en juego 5·3·2·1·0 puntos`; list.append(d); }
-  if (!tab.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = cur ? `Aún no se ha cerrado ningún día de esta semana en ${divName(div)}. Cada día: 1.º 5 puntos, 2.º 3, 3.º 2, 4.º 1, 5.º 0.` : `Nadie puntuó esta semana en ${divName(div)}.`; list.append(e); }
+  if (!tab.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = cur ? `Aún no se ha cerrado ningún día de esta semana. Cada día: 1.º 5 puntos, 2.º 3, 3.º 2, 4.º 1, 5.º 0.` : 'Nadie puntuó esta semana.'; list.append(e); }
   tab.forEach((r, i) => {
     const b = document.createElement('div'); b.className = 'lr' + (r.player_id === store.id ? ' me' : '');
     b.style.cursor = 'pointer'; b.onclick = () => openPlayer(r, `Liga semanal · ${i + 1}.º · ${r.pts} pt${r.pts !== 1 ? 's' : ''}`);
@@ -1375,8 +1346,7 @@ async function openWeek(ws, div) {
   if (cur) {
     const ms = Math.round((Date.parse(weekEnd(ws)) - Date.parse(day)) / 86400000) * 86400000 + msToMidnight();
     const dd = Math.floor(ms / 86400000), hh = Math.floor(ms / 3600000) % 24;
-    const P = ws === START ? WEEK_PRIZE.oro : WEEK_PRIZE[div];
-    foot.textContent = `Termina en ${dd ? dd + ' d ' : ''}${hh} h · 1.º: ${P.leg ? 'legendario' : P.gold + ' de oro'} + ${P.gems} 💎 · suben 2, bajan 2`;
+    foot.textContent = `Termina en ${dd ? dd + ' d ' : ''}${hh} h · 1.º: legendario + ${WEEK_PRIZE.gems} 💎`;
   } else foot.textContent = tab.length ? `Ganador: ${tab[0].name} 👑` : '';
 }
 
@@ -1387,7 +1357,6 @@ $('bEdit').onclick = () => openReg(true);
 function openProfile() {
   $('pAv').src = avatarURL(store.avatar); $('pName').textContent = store.name;
   $('pTitle').textContent = store.title && meta.TITLE_MAP[store.title] ? meta.TITLE_MAP[store.title].name : '';
-  $('pDiv').textContent = `Liga: ${divName(store.div)}`; $('pDiv').style.background = divCol(store.div);
   { const d = store.duelS || { w: 0, l: 0, d: 0 }; $('sDuels').textContent = `${d.w | 0} - ${d.l | 0}${d.d ? ` (${d.d} emp.)` : ''}`; }
   const li = levelInfo(store.xp);
   $('pLevel').textContent = `Nivel ${li.lv} · ${li.rest} / ${li.need} XP · ${store.xp} XP en total`;
