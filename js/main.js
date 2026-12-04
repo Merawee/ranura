@@ -256,8 +256,9 @@ function startRace() {
   ticks = 0; countT = 0; lapTimes = []; ghostRec = []; finishTime = 0; acc = 0; lights = 0;
   trails.clear(); skids.length = 0;
   state = 'count';
+  store.races++; save();
   $('hLap').textContent = `VUELTA 1/${LAPS}`; $('hTime').textContent = '00.00'; $('hDelta').textContent = '';
-  const h = $('hint'); h.classList.toggle('hide', store.races >= 3); h.style.opacity = 1;
+  const h = $('hint'); h.classList.toggle('hide', store.races > 3); h.style.opacity = 1;
   if (!rival || rival.auto) { pickDefaultRival(); loadBoard(TR.id); }
   autoBot = AUTO ? makeBot(T, 0.985) : null;
   showRivalPill();
@@ -313,7 +314,6 @@ async function finish() {
   ghostRec.push([Math.round(T.L * LAPS * 10) / 10, Math.round(car.d)]);
   const time = finishTime, ms = Math.round(time * 1000);
   const old = pb(), improved = !old || ms < old.ms;
-  store.races++;
   if (improved) store.pb[TR.id] = { ms, ghost: ghostRec };
   const medal = medalFor(TR, time);
   const h = store.hist[TR.id] ||= { day: TR.day, ms, medal: 0 };
@@ -877,9 +877,8 @@ async function loadProfile(r) {
   } else $('rvFav').textContent = '☆ Sin coche favorito';
   const st = $('rvStats'); st.textContent = '';
   const legs = owned.filter((i) => VEH[i] && VEH[i].leg).length;
-  for (const [t, val] of [['NIVEL', levelInfo(p.xp | 0).lv], ['CARRERAS', p.races | 0], ['DÍAS', p.days | 0],
+  for (const [t, val] of [['NIVEL', levelInfo(p.xp | 0).lv], ['INTENTOS', p.races | 0], ['DÍAS', p.days | 0],
     ['🏆 1.º', cups[0] | 0], ['🏆 2.º', cups[1] | 0], ['🏆 3.º', cups[2] | 0],
-    ['★ MAESTRO', meds[2] | 0], ['★ PRO', meds[1] | 0], ['★ NOVATO', meds[0] | 0],
     ['SEMANAS', p.weekWins | 0], ['GARAJE', `${owned.length}/${VEH.length}`], ['LEGEND.', `${legs}/${LEGS.length}`]]) {
     const d = document.createElement('div'); const sm = document.createElement('small'); sm.textContent = t; const b = document.createElement('b'); b.textContent = val; d.append(sm, b); st.append(d);
   }
@@ -1146,7 +1145,7 @@ function openProfile() {
   const li = levelInfo(store.xp);
   $('pLevel').textContent = `Nivel ${li.lv} · ${li.rest} / ${li.need} XP · ${store.xp} XP en total`;
   $('pBar').style.width = (100 * li.rest / li.need).toFixed(1) + '%';
-  for (let i = 0; i < 3; i++) { $('cup' + (i + 1)).textContent = store.cups[i]; $('med' + (i + 1)).textContent = store.meds[i]; }
+  for (let i = 0; i < 3; i++) { $('cup' + (i + 1)).textContent = store.cups[i]; }
   $('sRaces').textContent = store.races; $('sGarage').textContent = `${store.owned.length} / ${VEH.length}`;
   $('sWeeks').textContent = store.weekWins; $('sLegs').textContent = `${LEGS.filter((v) => store.owned.includes(v.id)).length} / ${LEGS.length}`;
   const hs = $('pHist'); hs.textContent = '';
