@@ -755,7 +755,7 @@ function refreshHome() {
   $('coins').textContent = store.coins;
   $('meAv').src = avatarURL(store.avatar);
   const p = pb(), h = store.hist[TR.id];
-  $('myInfo').textContent = p ? `Tu mejor: ${fmt(p.ms / 1000)} · ${MEDAL[h?.medal || 1]}${h?.rank ? ` · Puesto ${h.rank} de ${h.total}` : ''}` : mapFacts(T);
+  $('myInfo').textContent = '';   // a petición del usuario, encima de CORRER solo salen los intentos
   const nt = (store.tries || {})[TR.id] | 0;
   $('myTries').textContent = `Intentos totales: ${nt}`;
   updateClock();

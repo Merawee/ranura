@@ -44,6 +44,7 @@ El usuario lo pidió el 2026-12-03, para ahora y para cualquier cambio futuro.
 - Supabase: proyecto propio "ranura" (ref nphijuaqzhuhkxcqlgxx, org Mera), contraseña de la BD en `.env.local`. No mezclar con otros proyectos (instrucción del usuario). Se pausó aiddocs para liberar la plaza gratis.
 
 ## Estado (2026-12-03)
+- 2026-12-04, aclaración final del usuario: encima de CORRER solo sale «Intentos totales: N» (`#myTries`); «Tu mejor · medalla · puesto» se quitó (`#myInfo` oculto y vacío). `main.js` en `20261204r`.
 - 2026-12-04: el usuario aclara que «Tu mejor · medalla · puesto» (`#myInfo`) debe seguir encima de CORRER; los intentos van en una línea aparte debajo (`#myTries`, «Intentos totales: N»), sin quitar nada. `main.js` en `20261204q`.
 - 2026-12-04, a petición del usuario: el fantasma del líder y su etiqueta con el nombre son más transparentes (alpha del coche 0,25, etiqueta 0,4). `main.js` en `20261204p`.
 - 2026-12-04, a petición del usuario: encima del botón de correr sale «Intentos hoy: N» (`store.tries[TR.id]`, se reinicia solo con cada mapa; en `SYNC` y `mergeSave` por máximo). En las stats del perfil (propio y de otros) «INTENTOS» pasó a «% DE MARICONA»: número fijo 1–100 por jugador, hash de su id (`maricona(id)`). `main.js` en `20261204o`.
