@@ -7,7 +7,7 @@
 export const TR_CATS = [
   { id: 'humo', name: 'Humos' }, { id: 'fuego', name: 'Fuego' }, { id: 'agua', name: 'Agua y hielo' },
   { id: 'luz', name: 'Luz y neón' }, { id: 'natura', name: 'Naturaleza' }, { id: 'fiesta', name: 'Fiesta' },
-  { id: 'cosmos', name: 'Cosmos y magia' }, { id: 'leyenda', name: 'Leyendas' },
+  { id: 'cosmos', name: 'Cosmos y magia' }, { id: 'leyenda', name: 'Leyendas' }, { id: 'diamante', name: '💎 Diamante' },
 ];
 
 const C5 = ['#ff5d8f', '#ffd60a', '#4cc9f0', '#7dff9a', '#c77dff'];
@@ -17,6 +17,8 @@ const C5 = ['#ff5d8f', '#ffd60a', '#4cc9f0', '#7dff9a', '#c77dff'];
 // r: cinta: cols (franjas), w / w2 (ancho nuevo / viejo), life, a, glow, wave (ondula), gap (entre franjas), hue (colores que giran).
 const L = (id, name, cat, rar, price) => ({ id, name, cat, rar, price, s: null });
 const T = (id, name, cat, rar, price, s) => ({ id, name, cat, rar, price, s });
+// estelas de DIAMANTE: solo con diamantes (price -2), nunca en ruleta, cofres, ofertas ni pase
+const D = (id, name, gems, s) => ({ id, name, cat: 'diamante', rar: 'diamante', price: -2, gems, dia: true, s });
 
 export const TRAILS = [
   // las de siempre
@@ -108,6 +110,22 @@ export const TRAILS = [
   T('corona', 'Corona real', 'leyenda', 'legend', 7000, { p: [{ tx: ['👑'], cols: ['#fff'], rate: 5, life: 1.2, sz: 5, sp: 10, spr: 20, rot: 1.5, fl: true }, { cols: ['#ffd700', '#fff3a0'], sh: 'spark', rate: 35, life: 0.7, sz: 2, sp: 15, spr: 35, glow: true }] }),
   T('rayo_divino', 'Rayo divino', 'leyenda', 'legend', 7400, { r: { cols: ['#ffffff'], w: 10, w2: 2, life: 0.8, glow: true }, p: [{ cols: ['#ffd700', '#fff7a0'], sh: 'bolt', rate: 14, life: 0.25, sz: 7, sp: 10, spr: 30, wd: 16, glow: true }, { cols: ['#ffffff'], sh: 'spark', rate: 20, life: 0.6, sz: 1.8, sp: 10, spr: 30, glow: true }] }),
   T('diamantes', 'Diamantes', 'leyenda', 'legend', 7600, { p: [{ tx: ['💎'], cols: ['#fff'], rate: 8, life: 1.1, sz: 4, sp: 12, spr: 25, rot: 2.5, fl: true }, { cols: ['#ffffff', '#a0f0ff'], sh: 'spark', rate: 30, life: 0.6, sz: 1.8, sp: 10, spr: 35, glow: true }] }),
+  // 💎 Diamante (2026-12-04): varias capas a la vez (cinta + partículas + destellos). Ids fijos: nunca cambiarlos.
+  D('dia_prisma', 'Prisma', 15, { r: { cols: ['#ff2d55', '#ffd60a', '#34c759', '#0a84ff', '#bf5af2'], w: 3, w2: 0.6, life: 1, gap: 2.4, glow: true, hue: true },
+    p: [{ cols: ['#ffffff', '#bdf3ff'], sh: 'dia', rate: 26, life: 0.8, sz: 2.6, gr: 0.4, sp: 15, spr: 40, rot: 5, glow: true }, { cols: ['#ffffff'], sh: 'spark', rate: 18, life: 0.5, sz: 2.4, sp: 5, spr: 50, glow: true }] }),
+  D('dia_rubi', 'Lluvia de rubíes', 18, { r: { cols: ['#ff2d55', '#ff8fab'], w: 6, w2: 1, life: 0.8, glow: true, gap: 4, wave: 2 },
+    p: [{ cols: ['#ff2d55', '#ff4d6d', '#ffb3c1'], sh: 'dia', rate: 30, life: 1, sz: 3.2, gr: 0.5, sp: 20, spr: 50, rot: 4, glow: true }, { tx: ['❤️‍🔥', '💎'], cols: ['#fff'], rate: 4, life: 1.1, sz: 4, sp: 10, spr: 25, rot: 2, fl: true }] }),
+  D('dia_aurora', 'Aurora boreal', 20, { r: { cols: ['#7dff9a', '#4cc9f0', '#c77dff', '#ff5dff'], w: 7, w2: 14, life: 1.4, a: 0.55, gap: 4, wave: 6, glow: true, hue: true },
+    p: [{ cols: ['#e0aaff', '#ffffff', '#7df9ff'], sh: 'star', rate: 14, life: 1.2, sz: 2.4, sp: 6, spr: 30, rot: 2, wob: 4, glow: true }] }),
+  D('dia_galaxia', 'Polvo de galaxia', 20, { r: { cols: ['#240046', '#5a189a', '#9d4edd'], w: 9, w2: 16, life: 1.2, a: 0.7, gap: 3 },
+    p: [{ cols: ['#ffffff', '#fff3a0', '#a0f0ff'], sh: 'star', rate: 30, life: 1.2, sz: 2.2, gr: 0.4, sp: 5, spr: 35, rot: 3, glow: true },
+      { cols: ['#c77dff', '#7df9ff'], sh: 'ring', rate: 10, life: 0.9, sz: 1.5, gr: 3, sp: 5, spr: 20, glow: true }] }),
+  D('dia_cristal', 'Lluvia de cristal', 25, { r: { cols: ['#ffffff'], w: 8, w2: 1, life: 0.9, glow: true },
+    p: [{ cols: ['#ffffff', '#caf0f8', '#9be7ff', '#ffe0f0'], sh: 'dia', rate: 40, life: 1.1, sz: 3.6, gr: 0.3, sp: 20, spr: 60, rot: 6, glow: true },
+      { tx: ['💎'], cols: ['#fff'], rate: 6, life: 1.2, sz: 4.5, sp: 10, spr: 30, rot: 2.5, fl: true }, { cols: ['#ffffff'], sh: 'spark', rate: 25, life: 0.4, sz: 3, sp: 0, spr: 70, glow: true }] }),
+  D('dia_eclipse', 'Eclipse dorado', 25, { r: { cols: ['#1b1035', '#ffd700', '#1b1035'], w: 5, w2: 10, life: 1.1, a: 0.85, gap: 3.5, wave: 3 },
+    p: [{ cols: ['#ffd700', '#fff3a0'], sh: 'ring', rate: 16, life: 0.9, sz: 2, gr: 2.6, sp: 8, spr: 25, glow: true },
+      { cols: ['#c77dff', '#ffd700', '#ffffff'], sh: 'spark', rate: 30, life: 0.7, sz: 2.2, sp: 10, spr: 45, glow: true }] }),
   T('billetes', 'Lluvia de billetes', 'leyenda', 'legend', 8000, { p: [{ tx: ['💵', '💸', '💰'], cols: ['#fff'], rate: 10, life: 1.3, sz: 4.5, sp: 12, spr: 30, rot: 3, wob: 6, fl: true }, { cols: ['#ffd23f'], sh: 'coin', rate: 10, life: 0.8, sz: 2, sp: 20, spr: 40, rot: 3 }] }),
 ];
 export const TR_MAP = Object.fromEntries(TRAILS.map((t) => [t.id, t]));

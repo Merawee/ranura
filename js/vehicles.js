@@ -39,8 +39,10 @@ export const RARITY = {
   epico: { name: 'Épico', col: '#c77dff' },
   mitico: { name: 'Mítico', col: '#ff5d8f' },
   legend: { name: 'Legendario', col: '#ffd23f' },
+  // 2026-12-04: por encima de todo, solo con diamantes (nunca en ruleta, cofres, ofertas, pase ni premios)
+  diamante: { name: 'Diamante', col: '#7df9ff' },
 };
-export const RAR_ORDER = Object.keys(RARITY);
+export const RAR_ORDER = Object.keys(RARITY).filter((r) => r !== 'diamante');   // rarezas que se venden con oro/rosas
 export const VEH = [];
 // Los 48 primeros conservan su id (se guarda en scores.car y en el garaje de cada jugador):
 // nunca reordenar; los nuevos van siempre al final. Precios ×4 desde el 2026-12-03 y −20 % (×0,8) desde esa misma noche.
@@ -122,6 +124,23 @@ for (const v of VEH) {
   else if (v.price < 0) v.rar = 'epico';
   else v.rar = v.price <= 960 ? 'comun' : v.price <= 1600 ? 'especial' : v.price <= 2240 ? 'super' : 'epico';
 }
+// ---------- vehículos de DIAMANTE (2026-12-04, a petición del usuario: «que lo de diamantes sea más exclusivo») ----------
+// Solo se compran con diamantes (gems) en 💎 EXCLUSIVOS. price -2 = no se venden con oro, no salen en la ruleta,
+// cofres, ofertas, pase ni premios. Formas propias (crystal, shard, orb), aura prismática y estela de diamante propia.
+// Ids 102–107: nunca reordenar.
+CATS.push({ id: 'diamante', name: 'Diamante', shape: 'crystal', trail: 'dia_prisma' });
+// [nombre, forma, variante, color1, color2, color3, diamantes, estela]
+const DIA = [
+  ['Prisma', 'crystal', 0, '#bdf3ff', '#7df9ff', '#ffffff', 35, 'dia_prisma'],
+  ['Rubí Imperial', 'crystal', 1, '#ff2d55', '#ff8fab', '#ffe0e8', 45, 'dia_rubi'],
+  ['Esquirla', 'shard', 0, '#e0aaff', '#9d4edd', '#ffffff', 40, 'dia_aurora'],
+  ['Esmeralda Estelar', 'shard', 1, '#2dff9b', '#00b37a', '#eafff5', 50, 'dia_galaxia'],
+  ['Corazón de Diamante', 'orb', 0, '#e8fbff', '#9be7ff', '#ffffff', 60, 'dia_cristal'],
+  ['Ónix Eterno', 'orb', 1, '#1b1035', '#c77dff', '#ffd700', 75, 'dia_eclipse'],
+];
+for (const [name, shape, v, c1, c2, c3, gems, trail] of DIA)
+  VEH.push({ id: VEH.length, name, cat: 'diamante', shape, v, c1, c2, c3, price: -2, gems, dia: true, rar: 'diamante', trail, aura: c2 });
+export const DIAS = VEH.filter((x) => x.dia);
 export const FREE = VEH.filter((x) => x.price === 0).map((x) => x.id);
 export const wheeled = (veh) => ['car', 'formula', 'truck', 'bike', 'toaster', 'hotrod', 'limo'].includes(veh.shape);
 export const LEGS = VEH.filter((x) => x.leg);
@@ -309,15 +328,75 @@ const SHAPES = {
     pg(ctx, k.c3, 8, -2.2, 5.5, -5, 7, -1.6); pg(ctx, k.c3, 8, 2.2, 5.5, 5, 7, 1.6);
     el(ctx, 10.5, -1.4, 0.8, 0.8, '#ff3b30'); el(ctx, 10.5, 1.4, 0.8, 0.8, '#ff3b30');
   },
+  // --- formas de diamante: carrocería de facetas (triángulos con luz y sombra encima del color) ---
+  crystal(ctx, k, tm) {   // hiperdeportivo tallado
+    for (const [x, y] of [[-9, -7], [-9, 4.6], [5, -7], [5, 4.6]]) fillRR(ctx, x, y, 5, 2.4, 1, TIRE);
+    const P = [13, 0, 8, -6, -4, -6.5, -12, -4, -12, 4, -4, 6.5, 8, 6];
+    pg(ctx, k.c1, ...P);
+    facets(ctx, [0, 0], P, tm, k.id);
+    pg(ctx, k.c3, 6, 0, 1, -3, -5, -2.4, -5, 2.4, 1, 3);       // cabina de cristal
+    pg(ctx, 'rgba(255,255,255,.55)', 5, -0.4, 1, -2.4, -2, -1.4);
+    if (k.v === 1) { ctx.fillStyle = k.c2; ctx.fillRect(-12, -1, 25, 2); }
+    pg(ctx, k.c2, -12, -6, -15, -7.5, -15, 7.5, -12, 6);         // alerón
+  },
+  shard(ctx, k, tm) {     // nave en forma de esquirla
+    pg(ctx, k.c2, -2, -3, -11, -12, -6, -3); pg(ctx, k.c2, -2, 3, -11, 12, -6, 3);
+    const P = [15, 0, 3, -4.5, -10, -3, -13, 0, -10, 3, 3, 4.5];
+    pg(ctx, k.c1, ...P);
+    facets(ctx, [1, 0], P, tm, k.id);
+    pg(ctx, k.c3, 9, 0, 3, -1.8, 1, 0, 3, 1.8);
+    const f = 0.6 + 0.4 * Math.sin(tm * 18);
+    pg(ctx, 'rgba(255,255,255,.85)', -13, 0, -13 - 5 * f, -1.5, -13 - 7 * f, 0, -13 - 5 * f, 1.5);
+  },
+  orb(ctx, k, tm) {       // diamante talla brillante, flotando y girando despacio
+    const R = 10, n = 8, a0 = tm * 0.8, P = [];
+    for (let i = 0; i < n; i++) { const a = a0 + (i * Math.PI * 2) / n; P.push(Math.cos(a) * R, Math.sin(a) * R); }
+    ctx.globalAlpha *= 0.9; pg(ctx, k.c2, ...P.map((q) => q * 1.08)); ctx.globalAlpha /= 0.9;
+    pg(ctx, k.c1, ...P);
+    facets(ctx, [0, 0], P, tm, k.id);
+    const T = []; for (let i = 0; i < n; i++) { const a = a0 + Math.PI / n + (i * Math.PI * 2) / n; T.push(Math.cos(a) * R * 0.5, Math.sin(a) * R * 0.5); }
+    pg(ctx, k.c3, ...T); ctx.globalAlpha *= 0.5; pg(ctx, k.c2, ...T.map((q) => q * 0.6)); ctx.globalAlpha /= 0.5;
+    if (k.v === 1) { ctx.strokeStyle = k.c3; ctx.lineWidth = 0.8; ctx.beginPath(); for (let i = 0; i <= n; i++) ctx.lineTo(P[(i % n) * 2], P[(i % n) * 2 + 1]); ctx.stroke(); }
+  },
   cloud(ctx, k) { for (const [x, y, r] of [[-6, 0, 7], [2, -3, 7], [3, 4, 6.5], [9, 0, 5.5], [-11, 2, 4.5]]) el(ctx, x + 1, y + 1.5, r, r, k.c2); for (const [x, y, r] of [[-6, 0, 7], [2, -3, 7], [3, 4, 6.5], [9, 0, 5.5], [-11, 2, 4.5]]) el(ctx, x, y, r, r, k.c1); el(ctx, 7, -1.5, 0.9, 0.9, '#333'); el(ctx, 7, 1.8, 0.9, 0.9, '#333'); el(ctx, 9, 0, 1.6, 1, k.c3); },
 };
 
+// facetas: abanico de triángulos desde el centro c con luz/sombra alternas y un brillo que da la vuelta
+function facets(ctx, c, P, tm, seed) {
+  const n = P.length / 2, ga = ctx.globalAlpha, hit = (tm * 1.6 + seed * 0.3) % n;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, d = Math.min(Math.abs(i - hit), n - Math.abs(i - hit));
+    ctx.globalAlpha = ga * (i % 2 ? 0.16 : 0.3);
+    pg(ctx, i % 2 ? '#000' : '#fff', c[0], c[1], P[i * 2], P[i * 2 + 1], P[j * 2], P[j * 2 + 1]);
+    if (d < 1) { ctx.globalAlpha = ga * 0.6 * (1 - d); pg(ctx, '#fff', c[0], c[1], P[i * 2], P[i * 2 + 1], P[j * 2], P[j * 2 + 1]); }
+  }
+  ctx.globalAlpha = ga;
+}
+// aura de los vehículos de diamante: anillo de colores que gira, rombos que orbitan y destellos
+function diaAura(ctx, veh, alpha, tm) {
+  const h = (tm * 90 + veh.id * 40) % 360, pu = 0.5 + 0.5 * Math.sin(tm * 3 + veh.id);
+  ctx.save();
+  ctx.globalAlpha = alpha * (0.22 + 0.14 * pu); ctx.fillStyle = veh.aura || '#7df9ff';
+  ctx.beginPath(); ctx.ellipse(0, 0, 19 + 2 * pu, 12 + 1.5 * pu, 0, 0, 7); ctx.fill();
+  ctx.globalAlpha = alpha * 0.75; ctx.lineWidth = 1.3;
+  for (let i = 0; i < 6; i++) {
+    ctx.strokeStyle = `hsl(${(h + i * 60) % 360},100%,65%)`;
+    const a = tm * 1.2 + (i * Math.PI) / 3;
+    ctx.beginPath(); ctx.ellipse(0, 0, 20 + 2 * pu, 13 + 1.5 * pu, 0, a, a + 0.8); ctx.stroke();
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = -tm * 2 + (i * Math.PI * 2) / 3, x = Math.cos(a) * 21, y = Math.sin(a) * 13, r = 1.8 + 0.6 * Math.sin(tm * 5 + i);
+    ctx.globalAlpha = alpha; ctx.fillStyle = `hsl(${(h + i * 120) % 360},100%,80%)`;
+    ctx.beginPath(); ctx.moveTo(x, y - r * 1.3); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r * 1.3); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
 // sombra + vehículo. alpha para fantasmas.
 export function drawVehicle(ctx, veh, x, y, ang, opts = {}) {
   const { alpha = 1, scale = 1, tm = 0, lift = 0, sil = false } = opts;
   ctx.save();
   ctx.translate(x, y); ctx.globalAlpha = alpha;
-  const flying = ['plane', 'ship', 'ufo', 'cloud', 'dragon', 'phoenix'].includes(veh.shape);
+  const flying = ['plane', 'ship', 'ufo', 'cloud', 'dragon', 'phoenix', 'shard', 'orb'].includes(veh.shape);
   const sh = (flying ? 8 : veh.shape === 'hover' ? 5 : 3) + lift;
   ctx.save(); ctx.translate(sh * 0.6, sh); ctx.rotate(ang); ctx.scale(scale, scale);
   ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(0, 0, 12, 6.5, 0, 0, 7); ctx.fill();
@@ -330,6 +409,7 @@ export function drawVehicle(ctx, veh, x, y, ang, opts = {}) {
     ctx.beginPath(); ctx.ellipse(0, 0, 17 + 2 * pu, 10 + 1.5 * pu, 0, 0, 7); ctx.fill();
     ctx.globalAlpha = alpha;
   }
+  if (veh.dia && !sil) diaAura(ctx, veh, alpha, tm);
   if (sil) { ctx.filter = 'brightness(0)'; ctx.globalAlpha = alpha * 0.35; }
   const xs = veh.xs || NOX;
   if (xs.includes(3) && !sil) { ctx.save(); ctx.globalAlpha = alpha * (0.35 + 0.15 * Math.sin(tm * 6)); ctx.fillStyle = veh.neon || veh.c2; ctx.beginPath(); ctx.ellipse(0, 0, 17, 10, 0, 0, 7); ctx.fill(); ctx.restore(); }
@@ -342,8 +422,8 @@ export function drawVehicle(ctx, veh, x, y, ang, opts = {}) {
   } else (SHAPES[veh.shape] || SHAPES.car)(ctx, veh, tm);
   TIRE = TIRE0; GLASS = GLASS0;
   if (!sil) for (const k of xs) if (k !== 3) drawExtra(ctx, veh, k, tm);
-  if (veh.leg && !sil) {
-    const s = (tm * 0.9 + veh.id * 0.37) % 1;
+  if ((veh.leg || veh.dia) && !sil) {
+    const s = (tm * (veh.dia ? 1.6 : 0.9) + veh.id * 0.37) % 1;
     if (s < 0.3) { const r = Math.sin((s / 0.3) * Math.PI) * 3.2, x = 9 - 18 * (s / 0.3), y = -3;
       ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.3, y - r * 0.3); ctx.lineTo(x + r, y); ctx.lineTo(x + r * 0.3, y + r * 0.3);
       ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.3, y + r * 0.3); ctx.lineTo(x - r, y); ctx.lineTo(x - r * 0.3, y - r * 0.3); ctx.closePath(); ctx.fill(); }

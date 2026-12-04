@@ -2,8 +2,8 @@
 // oferta del día, pase de temporada y la tercera moneda (diamantes). Solo lógica de datos, sin DOM:
 // main.js aplica los premios que devuelven estas funciones. Todo vive en `store` (local y nube).
 import { hashStr, mulberry32 } from './track.js?v=20261206j';
-import { VEH, RAR_ORDER } from './vehicles.js?v=20261204e';
-import { TRAILS } from './trails.js?v=20261204a';
+import { VEH, RAR_ORDER } from './vehicles.js?v=20261207a';
+import { TRAILS } from './trails.js?v=20261207a';
 
 export const GEM_START = 0;
 const rng = (key) => mulberry32(hashStr(key + ':ranura-meta'));
@@ -160,8 +160,8 @@ export function claimPass(store, day, i, seed) {
   const p = passFor(store, day);
   if (i < 1 || i > passLevel(p) || p.claimed.includes(i)) return null;
   const d = passRewardDef(i), r = rng(`pass:${p.season}:${seed}:${i}`), out = { lv: i, gold: d.gold || 0, pink: d.pink || 0, gems: d.gems || 0, trail: null, car: null };
-  if (d.trail) { const pool = TRAILS.filter((t) => !store.trOwned.includes(t.id) && RAR_ORDER.indexOf(t.rar) <= 3); if (pool.length) { out.trail = pick(r, pool).id; store.trOwned.push(out.trail); } else out.pink += 300; }
-  if (d.car) { const pool = VEH.filter((v) => !store.owned.includes(v.id) && v.price !== 0 && RAR_ORDER.indexOf(v.rar) <= 3); if (pool.length) { out.car = pick(r, pool).id; store.owned.push(out.car); } else out.gold += 2000; }
+  if (d.trail) { const pool = TRAILS.filter((t) => !t.dia && !store.trOwned.includes(t.id) && RAR_ORDER.indexOf(t.rar) >= 0 && RAR_ORDER.indexOf(t.rar) <= 3); if (pool.length) { out.trail = pick(r, pool).id; store.trOwned.push(out.trail); } else out.pink += 300; }
+  if (d.car) { const pool = VEH.filter((v) => !v.dia && !store.owned.includes(v.id) && v.price !== 0 && RAR_ORDER.indexOf(v.rar) >= 0 && RAR_ORDER.indexOf(v.rar) <= 3); if (pool.length) { out.car = pick(r, pool).id; store.owned.push(out.car); } else out.gold += 2000; }
   if (d.leg) { const pool = VEH.filter((v) => v.leg && !store.owned.includes(v.id)); if (pool.length) { out.car = pick(r, pool).id; store.owned.push(out.car); } else out.gold += 5000; }
   p.claimed.push(i);
   return out;

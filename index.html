@@ -440,6 +440,19 @@ input[type=text],input.pin{border-color:#9b4dff;box-shadow:0 0 10px rgba(181,107
   #side{gap:5px}
   #bRace{font-size:23px;padding:8px 0 6px}
 }
+/* ---------- 💎 exclusivos de diamante (2026-12-04): marco prismático que se mueve ---------- */
+@keyframes prism{0%{background-position:0% 50%}100%{background-position:200% 50%}}
+@keyframes diaGlow{0%,100%{box-shadow:0 0 6px rgba(125,249,255,.5),inset 0 0 0 1px rgba(255,255,255,.5)}50%{box-shadow:0 0 14px rgba(199,125,255,.8),inset 0 0 0 1px rgba(255,255,255,.8)}}
+.vc.r-diamante,.vipc.dia{border:2px solid transparent;background:linear-gradient(rgba(30,8,70,.92),rgba(30,8,70,.92)) padding-box,linear-gradient(90deg,#ff2d55,#ffd60a,#34c759,#0a84ff,#bf5af2,#ff2d55,#ffd60a) border-box;background-size:100% 100%,200% 100%;animation:prism 3s linear infinite,diaGlow 2.4s ease-in-out infinite}
+.vc.r-diamante.sel,.vipc.dia.on{border-width:3px}
+.vc .pr.gem,.vc .pr.pk.gem{background:linear-gradient(90deg,#1b8fd6,#9d4edd);color:#fff}
+.vipc.dia{padding:8px 10px;margin-top:8px}
+.vipsw.big{width:96px;height:66px;cursor:pointer}
+.viphead{background:linear-gradient(135deg,rgba(83,216,255,.22),rgba(199,125,255,.22));border-radius:16px;padding:10px 8px}
+.viphead b:first-child{background:linear-gradient(90deg,#7df9ff,#ffffff,#e0aaff,#7df9ff);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:prism 3s linear infinite;font-size:21px}
+.vipbal{margin:6px 0 2px;font-size:17px}
+.bbtn.poor{opacity:.55}
+#pTitle:not(:empty),#rvTitle:not(:empty){font-weight:700;background:linear-gradient(90deg,#ffe8a3,#7df9ff,#e0aaff,#ffe8a3);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:prism 4s linear infinite}
 </style>
 </head>
 <body>
@@ -668,6 +681,6 @@ input[type=text],input.pin{border-color:#9b4dff;box-shadow:0 0 10px rgba(181,107
 </div>
 
 <div id="toast"></div>
-<script type="module" src="js/main.js?v=20261206k"></script>
+<script type="module" src="js/main.js?v=20261207b"></script>
 </body>
 </html>
