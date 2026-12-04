@@ -3,11 +3,12 @@ import { STEP, LAPS, newCar, step, makeBot, simulateBot } from './physics.js';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js';
 import { VEH, CATS, FREE, LEGS, RARITY, RAR_ORDER, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, CUST_COLORS, CUST_EXTRAS, CUST_TIRES, CUST_GLASS, CUST_TRAILS, customVeh, wheeled } from './vehicles.js?v=20261204d';
 import * as net from './net.js?v=20261204a';
+import { TRAILS, TR_MAP, TR_CATS, LEGACY_TR, trailSim, trailDraw } from './trails.js?v=20261204a';
 import { ROBOTS } from './robots.js?v=20261203q';
 import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks } from './maps.js?v=20261204b';
 
 const $ = (id) => document.getElementById(id);
-const cv = $('game'), ctx = cv.getContext('2d');
+const cv = $('game'), ctx = cv.getContext('2d'), gameCtx = ctx;
 
 // ---------- datos guardados ----------
 const KEY = 'ranura.v2';
@@ -26,6 +27,10 @@ function fixStore() {
   store.avatar ??= avId(Math.floor(Math.random() * AV_COLORS.length), 0);
   store.veh ??= 0; store.owned ||= [...FREE]; store.coins ??= 150; store.xp ??= 0; store.races ??= 0; store.mute ??= false;
   store.pb ||= {}; store.hist ||= {}; store.meds ||= [0, 0, 0]; store.cups ||= [0, 0, 0]; store.giftAt ??= 0;
+  store.pink ??= 75;   // monedas rosas (estelas), desde el 2026-12-04; se empieza con 75
+  store.trOwned ||= [];  // estelas compradas (ids de js/trails.js)
+  // quien ya tenía una estela puesta desde «Personalizar» (antes gratis) se la queda
+  for (const c of Object.values(store.cust)) if (c && c.trail) { if (!TR_MAP[c.trail]) delete c.trail; else if (!store.trOwned.includes(c.trail)) store.trOwned.push(c.trail); }
   store.weeks ||= {}; store.weekWins ??= 0;   // liga semanal: semanas ya cerradas y semanas ganadas
   if (!store.owned.includes(store.veh)) store.veh = store.owned[0] ?? 0;
   // historial: cada entrada lleva su día. m1 es el 3 de diciembre; los mapas fijos m2–m6
@@ -37,7 +42,8 @@ function fixStore() {
   delete store.map; delete store.mode;
 }
 fixStore();
-const GIFT_H = 4, SPIN = 500;         // regalo cada 4 h; ruleta (sin legendarios)
+const GIFT_H = 4, SPIN = 500;         // regalo cada 4 h; ruleta de vehículos (monedas de oro)
+const SPIN_TR = 200, GIFT_PINK = 75, RACE_PINK = 2;   // ruleta de estelas (rosas), regalo y carrera en rosas
 const WPTS = [5, 3, 2, 1, 0];          // puntos de liga por puesto del día (1.º–5.º)
 const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch {} };
 // cada cambio se guarda aquí y, poco después, en la cuenta (nube)
@@ -51,7 +57,7 @@ const me = () => ({ id: store.id, secret: store.secret });
 // ---------- cuenta en la nube ----------
 // Se entra con solo el nombre (decisión del usuario). El progreso viaja en saves.data con un
 // número de revisión: si otro dispositivo guardó antes, se mezclan las dos copias.
-const SYNC = ['name', 'avatar', 'veh', 'owned', 'coins', 'xp', 'races', 'pb', 'hist', 'meds', 'cups', 'giftAt', 'weeks', 'weekWins', 'cust', 'fav', 'tries', 'at'];
+const SYNC = ['name', 'avatar', 'veh', 'owned', 'coins', 'xp', 'races', 'pb', 'hist', 'meds', 'cups', 'giftAt', 'weeks', 'weekWins', 'cust', 'fav', 'tries', 'pink', 'trOwned', 'at'];
 function snapshot() {
   const d = {};
   for (const k of SYNC) if (store[k] !== undefined) d[k] = store[k];
@@ -64,10 +70,11 @@ function snapshot() {
 // monedas, vehículo en uso, nombre y casco vienen de la copia tocada más recientemente.
 function mergeSave(a, b) {
   const n = (b.at || 0) > (a.at || 0) ? b : a, m = { ...a };
-  for (const k of ['name', 'avatar', 'veh', 'coins', 'cust', 'fav']) if (n[k] !== undefined) m[k] = n[k];
+  for (const k of ['name', 'avatar', 'veh', 'coins', 'pink', 'cust', 'fav']) if (n[k] !== undefined) m[k] = n[k];
   m.tries = {};
   for (const o of [b.tries || {}, a.tries || {}]) for (const [k, v] of Object.entries(o)) m.tries[k] = Math.max(m.tries[k] | 0, v | 0);
   m.owned = [...new Set([...(a.owned || []), ...(b.owned || [])])];
+  m.trOwned = [...new Set([...(a.trOwned || []), ...(b.trOwned || [])])];
   for (const k of ['xp', 'races', 'weekWins', 'giftAt', 'at']) m[k] = Math.max(a[k] || 0, b[k] || 0);
   for (const k of ['meds', 'cups']) m[k] = [0, 1, 2].map((i) => Math.max((a[k] || [])[i] || 0, (b[k] || [])[i] || 0));
   m.pb = { ...(b.pb || {}) };
@@ -88,7 +95,7 @@ function adopt(data, rev) {
 }
 // repinta lo que esté a la vista tras recibir datos de la nube
 function afterSync() {
-  $('coins').textContent = store.coins;
+  $('coins').textContent = store.coins; $('pinks').textContent = store.pink;
   if (!$('home').classList.contains('hide')) refreshHome();
   if (!$('pGarage').classList.contains('hide') && !spinning) renderGarage();
 }
@@ -248,7 +255,7 @@ const pb = () => store.pb[TR.id] || null;
 function resetDemo() { demo = newCar(); demoPrev = { ...demo }; demoBot = makeBot(T, 0.93); }
 
 function showOnly(...ids) {
-  for (const id of ['home', 'hud', 'pReg', 'pRes', 'pGarage', 'pProfile', 'pBoard', 'pSet', 'pRival', 'pMsg']) $(id).classList.toggle('hide', !ids.includes(id));
+  for (const id of ['home', 'hud', 'pReg', 'pRes', 'pGarage', 'pProfile', 'pBoard', 'pSet', 'pRival', 'pMsg', 'pGift']) $(id).classList.toggle('hide', !ids.includes(id));
 }
 
 function startRace() {
@@ -311,6 +318,7 @@ function levelInfo(xp) {
   return { lv, rest, need };
 }
 function addCoins(n) { store.coins = Math.max(0, store.coins + n); save(); $('coins').textContent = store.coins; }
+function addPink(n) { store.pink = Math.max(0, store.pink + n); save(); $('pinks').textContent = store.pink; }
 
 // ---------- fin de carrera ----------
 async function finish() {
@@ -329,7 +337,7 @@ async function finish() {
   if (improved && old) coins += 5;
   h.ms = Math.min(h.ms, ms);
   const lvBefore = levelInfo(store.xp).lv;
-  store.xp += xp; addCoins(coins);
+  store.xp += xp; addCoins(coins); addPink(RACE_PINK);
   save();
   if (!clip('win')) improved ? chime() : beep(520, 0.25, 0.12, 'triangle');
 
@@ -344,7 +352,7 @@ async function finish() {
   $('rMedal').className = 'mico m' + medal; $('rMedal').textContent = '★';
   $('rMedalName').textContent = 'Medalla ' + MEDAL[medal];
   $('rNext').textContent = medal === 3 ? '¡La mejor medalla!' : `${MEDAL[medal + 1]}: baja de ${fmt(medal === 2 ? TR.th3 : TR.th2)}`;
-  $('rCoins').textContent = '+' + coins; $('rXp').textContent = `+${xp} XP`;
+  $('rCoins').textContent = '+' + coins; $('rPink').textContent = '+' + RACE_PINK; $('rXp').textContent = `+${xp} XP`;
   const li = levelInfo(store.xp);
   $('rLevel').textContent = li.lv > lvBefore ? `¡SUBES A NIVEL ${li.lv}!` : `Nivel ${li.lv} · ${li.rest} / ${li.need} XP`;
   $('rBar').style.width = '0';
@@ -393,21 +401,21 @@ async function settleTournaments() {
       h.final = true;
       if (r && r.rank) {
         h.rank = r.rank; h.total = r.total;
-        let c = 0;
-        if (r.rank <= 3) { store.cups[r.rank - 1]++; c = [200, 100, 50][r.rank - 1]; }
-        addCoins(c);
-        done.push({ h, c });
+        let c = 0, pk = 0;
+        if (r.rank <= 3) { store.cups[r.rank - 1]++; c = [200, 100, 50][r.rank - 1]; pk = [80, 40, 20][r.rank - 1]; }
+        addCoins(c); addPink(pk);
+        done.push({ h, c, pk });
       }
     } catch { break; }
   }
   save();
   if (done.length) {
     const best = done.reduce((a, b) => (a.h.rank <= b.h.rank ? a : b));
-    const total = done.reduce((a, b) => a + b.c, 0);
+    const total = done.reduce((a, b) => a + b.c, 0), tpk = done.reduce((a, b) => a + b.pk, 0);
     const lines = done.map((d) => `${getShape(d.h.day).w.name} (${fmtDay(d.h.day)}): puesto ${d.h.rank} de ${d.h.total}`).join('<br>');
     const wp = done.reduce((a, d) => a + (WPTS[d.h.rank - 1] || 0), 0);
     const pts = wp ? `<br><span class="muted">👑 +${wp} punto${wp !== 1 ? 's' : ''} en la liga semanal</span>` : '';
-    message(best.h.rank <= 3 ? '🏆' : '🏁', best.h.rank <= 3 ? ['¡CAMPEÓN!', '¡SEGUNDO PUESTO!', '¡TERCER PUESTO!'][best.h.rank - 1] : 'MAPA CERRADO', `${lines}<br><br><span class="coin"></span> <b>+${total}</b>${pts}`);
+    message(best.h.rank <= 3 ? '🏆' : '🏁', best.h.rank <= 3 ? ['¡CAMPEÓN!', '¡SEGUNDO PUESTO!', '¡TERCER PUESTO!'][best.h.rank - 1] : 'MAPA CERRADO', `${lines}<br><br><span class="coin"></span> <b>+${total}</b>${tpk ? ` &nbsp;<span class="pcoin"></span> <b>+${tpk}</b>` : ''}${pts}`);
   }
 }
 
@@ -526,6 +534,9 @@ const COLORS = ['#ff5d8f', '#ffd60a', '#4cc9f0', '#7dff9a', '#c77dff'];
 function updateTrail(key, veh, p, v, drift, on, now, dt, ghost = false) {
   const tr = trailFor(key), type = veh.trail;
   const back = (veh.shape === 'boat' ? 12 : 10), bx = p.x - Math.cos(p.ang) * back, by = p.y - Math.sin(p.ang) * back;
+  const spec = TR_MAP[type] && TR_MAP[type].s;
+  if (spec) trailSim(tr, spec, bx, by, p.ang, v, drift, on, now, dt, ghost);   // estelas nuevas (js/trails.js)
+  else {
   if (['wake', 'contrail', 'rainbow', 'bubbles'].includes(type) && v > 20) tr.pts.push({ x: bx, y: by, t: now });
   const life = type === 'contrail' ? 0.9 : type === 'rainbow' ? 0.7 : 0.55;
   while (tr.pts.length && now - tr.pts[0].t > life) tr.pts.shift();
@@ -542,7 +553,8 @@ function updateTrail(key, veh, p, v, drift, on, now, dt, ghost = false) {
     tr.parts.push({ x: bx + nx * j, y: by + ny * j, vx: -Math.cos(p.ang) * 30 + (Math.random() - 0.5) * 30, vy: -Math.sin(p.ang) * 30 + (Math.random() - 0.5) * 30, t: now, c: type === 'stars' ? (Math.random() < 0.35 ? '#ffffff' : veh.aura || '#ffd700') : COLORS[(Math.random() * COLORS.length) | 0] });
   }
   if (tr.parts.length > 200) tr.parts.splice(0, tr.parts.length - 200);
-  if (wheeled(veh) && drift > 0.1) {
+  }
+  if (!ghost && key[0] !== '~' && wheeled(veh) && drift > 0.1) {   // '~' = vistas previas de la tienda (sin marcas)
     for (const side of [-5, 5]) {
       const x = p.x - Math.cos(p.ang) * 7 - Math.sin(p.ang) * side, y = p.y - Math.sin(p.ang) * 7 + Math.cos(p.ang) * side;
       skids.push({ x, y, a: Math.min(0.32, 0.08 + drift * 0.3), k: key + side });
@@ -550,9 +562,10 @@ function updateTrail(key, veh, p, v, drift, on, now, dt, ghost = false) {
     if (skids.length > 3000) skids.splice(0, 400);
   }
 }
-function drawTrail(key, veh, now) {
+function drawTrail(key, veh, now, ctx = gameCtx) {
   const tr = trails.get(key); if (!tr) return;
-  const type = veh.trail, pts = tr.pts;
+  const type = veh.trail, pts = tr.pts, spec = TR_MAP[type] && TR_MAP[type].s;
+  if (spec) { trailDraw(ctx, tr, spec, now); return; }
   if (pts.length > 1) {
     const life = type === 'contrail' ? 0.9 : type === 'rainbow' ? 0.7 : 0.55;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -752,7 +765,7 @@ function openHome() {
 }
 function refreshHome() {
   $('tourName').textContent = `Mapa del día · ${TR.w.name}`;
-  $('coins').textContent = store.coins;
+  $('coins').textContent = store.coins; $('pinks').textContent = store.pink;
   $('meAv').src = avatarURL(store.avatar);
   const p = pb(), h = store.hist[TR.id];
   $('myInfo').textContent = '';   // a petición del usuario, encima de CORRER solo salen los intentos
@@ -932,16 +945,46 @@ $('hRestart').onclick = () => { if (state === 'watch') { watchT = -0.6; trails.c
 $('bAgain').onclick = () => startRace();
 $('bCont').onclick = () => openHome();
 
-// regalo
+// regalo (cada 4 h, 2026-12-04): se abre una pantalla con la caja y «REGALO PARA GAY» encima;
+// al tocarla se abre y da 150 monedas de oro y 75 rosas (estelas)
+let giftOpen = false;
 $('bGift').onclick = () => {
   fixGift();
   const g = store.giftAt - Date.now();
   if (g > 0) { toast(`Próximo regalo en ${Math.floor(g / 3600000)} h ${Math.floor(g / 60000) % 60} min`); return; }
-  const n = 150;
-  store.giftAt = Date.now() + GIFT_H * 3600 * 1000; addCoins(n); save(); updateClock();
-  chime();
-  message('🎁', '¡REGALO!', `<span class="coin"></span> <b>+${n}</b><br><span class="muted">Vuelve en ${GIFT_H} horas a por otro.</span>`);
+  audioInit();
+  giftOpen = false;
+  $('giftBox').textContent = '🎁'; $('giftBox').className = 'giftbox';
+  $('giftTitle').classList.remove('hide'); $('giftHint').classList.remove('hide'); $('giftRew').classList.add('hide');
+  $('giftOk').textContent = 'LUEGO'; $('giftFx').textContent = '';
+  $('pGift').classList.remove('hide');
 };
+$('giftBox').onclick = () => {
+  if (giftOpen) return;
+  fixGift();
+  if (store.giftAt > Date.now()) { $('pGift').classList.add('hide'); return; }
+  giftOpen = true;
+  const n = 150;
+  // el premio se guarda ya, antes de la animación
+  store.giftAt = Date.now() + GIFT_H * 3600 * 1000; store.coins += n; store.pink += GIFT_PINK; save();
+  $('coins').textContent = store.coins; $('pinks').textContent = store.pink; updateClock();
+  $('giftHint').classList.add('hide'); $('giftBox').classList.add('shake');
+  [0, 140, 280, 420].forEach((d, i) => setTimeout(() => beep(480 + i * 110, 0.06, 0.08, 'triangle'), d));
+  setTimeout(() => {
+    $('giftTitle').classList.add('hide');
+    $('giftBox').className = 'giftbox pop'; $('giftBox').textContent = '🎉';
+    chime();
+    const fx = $('giftFx'); fx.textContent = '';
+    for (let i = 0; i < 28; i++) {
+      const e = document.createElement('i'), a = Math.random() * Math.PI * 2, d = 90 + Math.random() * 120;
+      e.style.setProperty('--x', `${Math.cos(a) * d}px`); e.style.setProperty('--y', `${Math.sin(a) * d}px`);
+      e.style.background = COLORS[i % COLORS.length]; e.style.animationDelay = `${Math.random() * 0.12}s`; fx.append(e);
+    }
+    $('gRewG').textContent = '+' + n; $('gRewP').textContent = '+' + GIFT_PINK;
+    $('giftRew').classList.remove('hide'); $('giftOk').textContent = '¡GENIAL!';
+  }, 650);
+};
+$('giftOk').onclick = () => $('pGift').classList.add('hide');
 
 // ajustes
 $('bSet').onclick = () => { $('bSound').textContent = store.mute ? 'SONIDO: NO' : 'SONIDO: SÍ'; $('pSet').classList.remove('hide'); };
@@ -1175,61 +1218,148 @@ function openProfile() {
   showOnly('pProfile');
 }
 
-// garaje
-let gSel = 0, spinning = false;
+// tienda (2026-12-04): pestañas COCHES, ESTELAS y ADQUIRIDOS. Los vehículos se pagan con oro y las
+// estelas con monedas rosas. Una estela se pone en el vehículo en uso (store.cust[veh].trail).
+let gSel = 0, tSel = 'smoke', selKind = 'car', spinning = false;   // selKind: 'car' | 'tr'
 $('bGarage').onclick = openGarage;
 $('bGarBack').onclick = () => { if (!spinning) openHome(); };
+const curTrail = (vid = store.veh) => (store.cust[vid] && store.cust[vid].trail) || '';
 function openGarage() {
-  gSel = store.veh;
+  gSel = store.veh; gTab = 'cars'; selKind = 'car';
+  tSel = curTrail() || store.trOwned[0] || TRAILS[0].id;
   showOnly('pGarage');
-  renderGarage();
+  renderGarage(); $('gList').scrollTop = 0;
 }
-function vehThumb(v, owned) {
+function vehThumb(v) {
   const k = document.createElement('canvas'); k.width = 120; k.height = 78;
   const x = k.getContext('2d'); x.translate(60, 40); x.scale(2.2, 2.2);
   drawVehicle(x, ownVeh(v), 0, 0, -Math.PI / 2 + 0.6);   // todos a la vista (antes sombra: Safari no la pintaba)
   return k;
 }
-let gTab = 'all';   // 'all' | 'own'
-$('gtAll').onclick = () => { gTab = 'all'; renderGarage(); };
-$('gtOwn').onclick = () => { gTab = 'own'; renderGarage(); };
+// el vehículo en uso con una estela puesta (para vistas previas)
+function trailVeh(id) { const b = myVeh(); return { ...b, trail: id, aura: b.aura || (id === 'stars' ? b.c2 : undefined) }; }
+// miniatura de una estela: se simula un segundo detrás del vehículo en uso (en caché)
+const trThumbCache = new Map();
+function trailThumbSrc(t) {
+  const key = t.id + ':' + store.veh;
+  let src = trThumbCache.get(key);
+  if (src) return src;
+  src = document.createElement('canvas'); src.width = 120; src.height = 78;
+  const x = src.getContext('2d'), veh = trailVeh(t.id), K = '~th', V = 115, dt = 1 / 30;
+  trails.delete(K);
+  let now = 0, X = 0, Y = 0, ang = 0;
+  for (let i = 0; i <= 36; i++) {
+    now = i * dt; X = now * V; Y = Math.sin(now * 4) * 10; ang = Math.atan2(Math.cos(now * 4) * 40, V);
+    updateTrail(K, veh, { x: X, y: Y, ang }, V, 0.12, true, now, dt);
+  }
+  x.save(); x.translate(98, 40); x.scale(0.9, 0.9); x.translate(-X, -Y); drawTrail(K, veh, now, x); x.restore();
+  x.save(); x.translate(98, 40); x.scale(1.3, 1.3); drawVehicle(x, veh, 0, 0, ang, { tm: 0 }); x.restore();
+  trails.delete(K); trThumbCache.set(key, src);
+  return src;
+}
+function trailThumb(t) { const k = document.createElement('canvas'); k.width = 120; k.height = 78; k.getContext('2d').drawImage(trailThumbSrc(t), 0, 0); return k; }
+
+let gTab = 'cars', tCat = 'all';   // gTab: 'cars' | 'tr' | 'own'; tCat: categoría de estelas
+$('gtCars').onclick = () => { if (spinning) return; gTab = 'cars'; selKind = 'car'; renderGarage(); $('gList').scrollTop = 0; };
+$('gtTr').onclick = () => { if (spinning) return; gTab = 'tr'; selKind = 'tr'; renderGarage(); $('gList').scrollTop = 0; };
+$('gtOwn').onclick = () => { if (spinning) return; gTab = 'own'; renderGarage(); $('gList').scrollTop = 0; };
 const sortPrice = (v) => (v.price < 0 ? 5000 : v.price);
+const sortTrPrice = (t) => (t.price < 0 ? 2000 : t.price);
 function renderGarage() {
-  $('gCount').textContent = `${store.owned.length}/${VEH.length}`;
-  $('gCoins').textContent = store.coins;
-  $('gtAll').classList.toggle('sel', gTab === 'all'); $('gtOwn').classList.toggle('sel', gTab === 'own');
-  $('gtOwn').textContent = `ADQUIRIDOS ${store.owned.length}`;
+  const nt = store.trOwned.length;
+  $('gCount').textContent = gTab === 'tr' ? `${nt}/${TRAILS.length}` : gTab === 'cars' ? `${store.owned.length}/${VEH.length}` : '';
+  $('gCoins').textContent = store.coins; $('gPink').textContent = store.pink;
+  for (const [id, t] of [['gtCars', 'cars'], ['gtTr', 'tr'], ['gtOwn', 'own']]) $(id).classList.toggle('sel', gTab === t);
+  $('gtOwn').textContent = `ADQUIRIDOS ${store.owned.length + nt}`;
+  // categorías de estelas (solo en ESTELAS)
+  const cb = $('gtCats'); cb.classList.toggle('hide', gTab !== 'tr');
+  if (gTab === 'tr') {
+    cb.textContent = '';
+    for (const [id, name] of [['all', 'Todas'], ...TR_CATS.map((c) => [c.id, c.name])]) {
+      const b = document.createElement('button'); b.className = 'chip' + (tCat === id ? ' sel' : ''); b.textContent = name;
+      b.onclick = () => { if (spinning) return; tCat = id; renderGarage(); $('gList').scrollTop = 0; };
+      cb.append(b);
+    }
+  }
   const list = $('gList'); const top = list.scrollTop; list.textContent = '';
+  if (gTab !== 'tr') carSections(list, gTab === 'own');
+  if (gTab !== 'cars') trailSections(list, gTab === 'own');
+  list.scrollTop = top;
+  updateGarageAction();
+}
+function bigHead(list, t) { const h = document.createElement('h2'); h.className = 'gsec sh'; h.textContent = t; list.append(h); }
+function carSections(list, own) {
+  if (own) bigHead(list, `🚗 VEHÍCULOS · ${store.owned.length}`);
   // por rareza (de común a legendario) y, dentro, por precio; en ADQUIRIDOS el favorito va primero
   for (const r of RAR_ORDER) {
-    let cars = VEH.filter((v) => v.rar === r && (gTab === 'all' || store.owned.includes(v.id)));
+    let cars = VEH.filter((v) => v.rar === r && (!own || store.owned.includes(v.id)));
     if (!cars.length) continue;
     cars.sort((a, b) => sortPrice(a) - sortPrice(b) || a.id - b.id);
-    if (gTab === 'own') cars.sort((a, b) => (b.id === store.fav) - (a.id === store.fav));
+    if (own) cars.sort((a, b) => (b.id === store.fav) - (a.id === store.fav));
     const sec = document.createElement('div'); sec.className = 'cat';
     const h = document.createElement('h3'); h.textContent = `${RARITY[r].name} · ${cars.filter((v) => store.owned.includes(v.id)).length}/${VEH.filter((v) => v.rar === r).length}`; h.style.color = RARITY[r].col; sec.append(h);
     const g = document.createElement('div'); g.className = 'vgrid';
     for (const v of cars) {
       const owned = store.owned.includes(v.id);
       const b = document.createElement('button');
-      b.className = 'vc r-' + v.rar + (gSel === v.id ? ' sel' : '') + (store.veh === v.id ? ' use' : '');
-      b.append(vehThumb(v, owned));
+      b.className = 'vc r-' + v.rar + (selKind === 'car' && gSel === v.id ? ' sel' : '') + (store.veh === v.id ? ' use' : '');
+      b.append(vehThumb(v));
       if (store.fav === v.id && owned) { const f = document.createElement('i'); f.className = 'fav'; f.textContent = '★'; b.append(f); }
       const n = document.createElement('span'); n.textContent = v.name; b.append(n);
       if (!owned) { const p = document.createElement('span'); p.className = 'pr' + (v.price < 0 ? ' spin' : ''); p.innerHTML = v.price < 0 ? 'RULETA' : `${price(v.price)} <span class="coin" style="width:12px;height:12px"></span>`; b.append(p); }
-      b.onclick = () => { if (spinning) return; gSel = v.id; renderGarage(); };
+      b.onclick = () => { if (spinning) return; gSel = v.id; selKind = 'car'; renderGarage(); };
       g.append(b);
     }
     sec.append(g); list.append(sec);
   }
-  if (!list.children.length) list.innerHTML = '<div class="empty">Aún no tienes vehículos.</div>';
-  list.scrollTop = top;
-  updateGarageAction();
 }
-const price = (n) => n.toLocaleString('es-ES').replace(/\u00a0/g, '.');
+function trailSections(list, own) {
+  if (own) bigHead(list, `💨 ESTELAS · ${store.trOwned.length}`);
+  const eq = curTrail();
+  let any = false;
+  for (const r of RAR_ORDER) {
+    const ts = TRAILS.filter((t) => t.rar === r && (own ? store.trOwned.includes(t.id) : tCat === 'all' || t.cat === tCat));
+    if (!ts.length) continue;
+    any = true;
+    ts.sort((a, b) => sortTrPrice(a) - sortTrPrice(b));
+    const sec = document.createElement('div'); sec.className = 'cat';
+    const h = document.createElement('h3'); h.textContent = `${RARITY[r].name} · ${TRAILS.filter((t) => t.rar === r && store.trOwned.includes(t.id)).length}/${TRAILS.filter((t) => t.rar === r).length}`; h.style.color = RARITY[r].col; sec.append(h);
+    const g = document.createElement('div'); g.className = 'vgrid';
+    for (const t of ts) {
+      const owned = store.trOwned.includes(t.id);
+      const b = document.createElement('button');
+      b.className = 'vc r-' + t.rar + (selKind === 'tr' && tSel === t.id ? ' sel' : '') + (eq === t.id ? ' use' : '');
+      b.append(trailThumb(t));
+      const n = document.createElement('span'); n.textContent = t.name; b.append(n);
+      if (!owned) { const p = document.createElement('span'); p.className = 'pr pk' + (t.price < 0 ? ' spin' : ''); p.innerHTML = t.price < 0 ? 'RULETA' : `${price(t.price)} <span class="pcoin" style="width:12px;height:12px"></span>`; b.append(p); }
+      b.onclick = () => { if (spinning) return; tSel = t.id; selKind = 'tr'; renderGarage(); };
+      g.append(b);
+    }
+    sec.append(g); list.append(sec);
+  }
+  if (!any) { const e = document.createElement('div'); e.className = 'empty muted'; e.textContent = own ? 'Aún no tienes estelas: cómpralas en ESTELAS o prueba la ruleta.' : 'No hay estelas aquí.'; list.append(e); }
+}
+const price = (n) => n.toLocaleString('es-ES').replace(/ /g, '.');
 function updateGarageAction() {
-  const v = VEH[gSel], owned = store.owned.includes(v.id), btn = $('gAct');
+  const btn = $('gAct'), sb = $('gSpin');
   $('gName').innerHTML = '';
+  if (selKind === 'tr') {
+    const t = TR_MAP[tSel] || TRAILS[0], owned = store.trOwned.includes(t.id), on = curTrail() === t.id;
+    const rb = document.createElement('span'); rb.className = 'rb'; rb.style.background = RARITY[t.rar].col; rb.textContent = RARITY[t.rar].name;
+    $('gName').append(t.price >= 0 || owned ? `${t.name} · ${TR_CATS.find((c) => c.id === t.cat).name} ` : `${t.name} · Solo en la ruleta `, rb);
+    const who = document.createElement('div'); who.className = 'muted';
+    who.textContent = on ? `Puesta en ${VEH[store.veh].name}` : owned ? `Toca EQUIPAR para ponerla en ${VEH[store.veh].name}` : `Se verá así en ${VEH[store.veh].name}`;
+    $('gName').append(who);
+    $('gCustB').classList.add('hide'); $('gFav').classList.add('hide'); $('gCust').classList.add('hide');
+    btn.disabled = false; btn.classList.toggle('long', !owned && t.price >= 1000);
+    if (owned) btn.textContent = on ? 'QUITAR' : 'EQUIPAR';
+    else if (t.price < 0) { btn.textContent = 'SOLO RULETA'; btn.disabled = true; }
+    else { btn.innerHTML = `COMPRAR ${price(t.price)} <span class="pcoin"></span>`; btn.disabled = store.pink < t.price; }
+    sb.innerHTML = `RULETA <span class="pcoin"></span> ${SPIN_TR}`;
+    return;
+  }
+  sb.innerHTML = `RULETA <span class="coin"></span> ${SPIN}`;
+  const v = VEH[gSel], owned = store.owned.includes(v.id);
   const rb = document.createElement('span'); rb.className = 'rb'; rb.style.background = RARITY[v.rar].col; rb.textContent = RARITY[v.rar].name;
   $('gName').append(v.price >= 0 || owned ? `${v.name} · ${CATS.find((c) => c.id === v.cat).name} ` : `${v.name} · Solo en la ruleta `, rb);
   btn.disabled = false; btn.classList.toggle('long', !owned && v.price >= 10000);
@@ -1238,6 +1368,14 @@ function updateGarageAction() {
   if (owned) { btn.textContent = store.veh === v.id ? 'EN USO' : 'USAR'; btn.disabled = store.veh === v.id; }
   else if (v.price < 0) { btn.textContent = 'SOLO RULETA'; btn.disabled = true; }
   else { btn.innerHTML = `COMPRAR ${price(v.price)} <span class="coin"></span>`; btn.disabled = store.coins < v.price; }
+}
+// pone (o quita, con id vacío) una estela en el vehículo en uso
+function setTrail(id, quiet) {
+  const n = { ...(store.cust[store.veh] || {}) };
+  if (id) n.trail = id; else delete n.trail;
+  if (Object.keys(n).length) store.cust[store.veh] = n; else delete store.cust[store.veh];
+  save(); renderGarage();
+  if (!quiet) toast(id ? `${TR_MAP[id].name} puesta en ${VEH[store.veh].name}` : `${VEH[store.veh].name} vuelve a su estela original`);
 }
 // personalizar: colores y un extra por vehículo (se guarda en el perfil y en la nube)
 // favorito: el vehículo (personalizado) que ven los demás en tu perfil
@@ -1278,19 +1416,32 @@ function renderCust() {
   chips(`Extras (${xs.length} puestos · toca para poner o quitar)`, CUST_EXTRAS.map((n, i) => [i, n]).slice(1), (i) => xs.includes(i),
     (i) => { const n = xs.includes(i) ? xs.filter((q) => q !== i) : [...xs, i]; set('x', n.length ? n : undefined); });
   if (xs.includes(3)) swatches('neon', 'Color del neón', c.c2 || v.c2, CUST_COLORS);
-  chips('Estela', CUST_TRAILS, (t) => (c.trail || '') === t, (t) => set('trail', t || undefined));
+  // estela: la original del vehículo o una de las compradas en la tienda (pestaña ESTELAS)
+  chips(store.trOwned.length ? 'Estela (compra más en ESTELAS)' : 'Estela (cómpralas en la pestaña ESTELAS)',
+    [['', 'Original'], ...store.trOwned.filter((id) => TR_MAP[id]).map((id) => [id, TR_MAP[id].name])],
+    (t) => (c.trail || '') === t, (t) => set('trail', t || undefined));
   $('gCust').scrollTop = top;
 }
 $('gAct').onclick = () => {
+  if (spinning) return;
+  if (selKind === 'tr') {
+    const t = TR_MAP[tSel]; if (!t) return;
+    if (store.trOwned.includes(t.id)) { setTrail(curTrail() === t.id ? undefined : t.id); return; }
+    if (t.price > 0 && store.pink >= t.price) {
+      addPink(-t.price); store.trOwned.push(t.id); setTrail(t.id, true); chime();
+      toast(`¡${t.name} es tuya! Puesta en ${VEH[store.veh].name}`);
+    }
+    return;
+  }
   const v = VEH[gSel];
   if (store.owned.includes(v.id)) { store.veh = v.id; save(); renderGarage(); toast(`${v.name} listo para correr`); return; }
   if (v.price > 0 && store.coins >= v.price) {
     addCoins(-v.price); store.owned.push(v.id); store.veh = v.id; save(); chime(); renderGarage(); toast(`¡${v.name} es tuyo!`);
   }
 };
-// Ruleta (2026-12-04): sale cualquier vehículo que no tengas, también míticos y legendarios.
+// Ruletas (vehículos con oro, estelas con rosas): sale cualquier cosa que no tengas.
 // Primero se elige la rareza con estas probabilidades (entre las que te queden por conseguir,
-// repartiendo lo que sobre) y luego un vehículo al azar de esa rareza. Legendario: siempre 1 %.
+// repartiendo lo que sobre) y luego una al azar de esa rareza. Legendario: siempre 1 %.
 const TIER_P = { comun: 45, especial: 25, super: 15, epico: 9, mitico: 5, legend: 1 };
 function tierProbs(pool) {
   const left = RAR_ORDER.filter((r) => pool.some((v) => v.rar === r)), P = {};
@@ -1309,15 +1460,21 @@ function pickW(pool) {
 }
 $('gSpin').onclick = () => {
   if (spinning) return;
-  const pool = VEH.filter((v) => !store.owned.includes(v.id));
-  if (!pool.length) { toast('¡Ya tienes todos los vehículos!'); return; }
-  if (store.coins < SPIN) { toast(`Necesitas ${price(SPIN)} monedas para la ruleta`); return; }
+  const isTr = selKind === 'tr';
+  const pool = isTr ? TRAILS.filter((t) => !store.trOwned.includes(t.id)) : VEH.filter((v) => !store.owned.includes(v.id));
+  if (!pool.length) { toast(isTr ? '¡Ya tienes todas las estelas!' : '¡Ya tienes todos los vehículos!'); return; }
+  const cost = isTr ? SPIN_TR : SPIN;
+  if ((isTr ? store.pink : store.coins) < cost) { toast(isTr ? `Necesitas ${price(cost)} monedas rosas para la ruleta de estelas` : `Necesitas ${price(cost)} monedas para la ruleta`); return; }
   audioInit();
-  addCoins(-SPIN); spinning = true; $('gCoins').textContent = store.coins;
+  if (isTr) addPink(-cost); else addCoins(-cost);
+  spinning = true; $('gCoins').textContent = store.coins; $('gPink').textContent = store.pink;
   const P = tierProbs(pool);
   const win = pickW(pool), pct = spinPct(pool, win);
   // el premio se guarda ya, por si se cierra la página a media animación
-  store.owned.push(win.id); store.veh = win.id; save();
+  if (isTr) { store.trOwned.push(win.id); store.cust[store.veh] = { ...(store.cust[store.veh] || {}), trail: win.id }; }
+  else { store.owned.push(win.id); store.veh = win.id; }
+  save();
+  $('spinTitle').textContent = isTr ? 'RULETA DE ESTELAS' : 'RULETA';
   // probabilidades por rareza
   const odds = $('spinOdds'); odds.innerHTML = '';
   for (const r of RAR_ORDER) {
@@ -1350,9 +1507,14 @@ $('gSpin').onclick = () => {
       cx.fillStyle = 'rgba(255,255,255,.06)'; cx.strokeStyle = col; cx.lineWidth = hit ? 5 : 3;
       cx.beginPath(); if (cx.roundRect) cx.roundRect(x + 5, 10, CW - 10, h - 20, 12); else cx.rect(x + 5, 10, CW - 10, h - 20); cx.fill(); cx.stroke();
       cx.globalAlpha = 0.35; cx.fillStyle = col; cx.fillRect(x + 7, h - 34, CW - 14, 22); cx.globalAlpha = 1;
-      cx.save(); cx.translate(x + CW / 2, h / 2 - 12); const sc = hit ? 2.3 + Math.sin(tm * 8) * 0.12 : 2.1; cx.scale(sc, sc);
-      drawVehicle(cx, v, 0, 0, 0, { tm });
-      cx.restore();
+      if (isTr) {
+        const sc = hit ? 1 + Math.sin(tm * 8) * 0.06 : 0.92;
+        cx.drawImage(trailThumbSrc(v), x + CW / 2 - 60 * sc, h / 2 - 12 - 39 * sc, 120 * sc, 78 * sc);
+      } else {
+        cx.save(); cx.translate(x + CW / 2, h / 2 - 12); const sc = hit ? 2.3 + Math.sin(tm * 8) * 0.12 : 2.1; cx.scale(sc, sc);
+        drawVehicle(cx, v, 0, 0, 0, { tm });
+        cx.restore();
+      }
       cx.fillStyle = '#fff'; cx.font = '12px system-ui, sans-serif'; cx.textAlign = 'center';
       cx.fillText(v.name.length > 14 ? v.name.slice(0, 13) + '…' : v.name, x + CW / 2, h - 18);
     }
@@ -1366,27 +1528,36 @@ $('gSpin').onclick = () => {
   }
   function finish() {
     box.classList.add('hide');
-    spinning = false; gSel = win.id;
-    renderGarage();
-    message('🎉', '¡NUEVO VEHÍCULO!', `<b>${win.name}</b><br><span class="muted">${CATS.find((c) => c.id === win.cat).name} · ${RARITY[win.rar].name} · probabilidad ${pct < 1 ? pct.toFixed(2) : pct.toFixed(1)} %</span>`);
+    spinning = false;
+    const pc = pct < 1 ? pct.toFixed(2) : pct.toFixed(1);
+    if (isTr) {
+      tSel = win.id; selKind = 'tr'; renderGarage();
+      message('🎉', '¡NUEVA ESTELA!', `<b>${win.name}</b><br><span class="muted">${TR_CATS.find((c) => c.id === win.cat).name} · ${RARITY[win.rar].name} · probabilidad ${pc} %<br>Puesta en ${VEH[store.veh].name}</span>`);
+    } else {
+      gSel = win.id; selKind = 'car'; renderGarage();
+      message('🎉', '¡NUEVO VEHÍCULO!', `<b>${win.name}</b><br><span class="muted">${CATS.find((c) => c.id === win.cat).name} · ${RARITY[win.rar].name} · probabilidad ${pc} %</span>`);
+    }
   }
+  // las miniaturas de estelas se preparan antes de girar (así la animación no da tirones)
+  if (isTr) for (const c of new Set(cards)) trailThumbSrc(c);
   requestAnimationFrame(draw);
 };
-// vista previa animada en el garaje
+// vista previa animada en la tienda: el vehículo elegido (o el tuyo con la estela elegida) con su estela de verdad
 const pv = $('gPrev'), pctx = pv.getContext('2d');
+let pvLast = 0, pvKey = '';
 function drawPreview(t) {
   const w = pv.clientWidth, h = pv.clientHeight;
   if (pv.width !== Math.round(w * dpr)) { pv.width = Math.round(w * dpr); pv.height = Math.round(h * dpr); }
   pctx.setTransform(dpr, 0, 0, dpr, 0, 0); pctx.clearRect(0, 0, w, h);
-  const v = VEH[gSel], owned = store.owned.includes(v.id) || v.price >= 0 || spinning;
-  const x = w / 2 + Math.sin(t * 1.3) * Math.min(60, w * 0.15), y = h / 2 + Math.sin(t * 2.6) * 6;
-  const ang = Math.cos(t * 2.6) * 0.18;
-  // estela sencilla
-  const col = { wake: '#bfe8ff', contrail: '#ffffff', flame: '#ffb02e', spark: '#ff5d8f', rainbow: '#ffd60a', bubbles: '#ffffff', smoke: '#dddddd', dust: '#c9a16b', stars: v.aura || '#ffd700' }[v.trail];
-  for (let i = 0; i < 14; i++) { pctx.globalAlpha = (1 - i / 14) * 0.5; pctx.fillStyle = v.trail === 'rainbow' || v.trail === 'spark' ? COLORS[i % 5] : col; pctx.beginPath(); pctx.arc(x - 30 - i * 9, y + Math.sin(t * 6 + i) * 2, 5 - i * 0.25, 0, 7); pctx.fill(); }
-  pctx.globalAlpha = 1;
-  pctx.save(); pctx.translate(x, y); pctx.scale(2.2, 2.2);
-  drawVehicle(pctx, ownVeh(v), 0, 0, ang, { tm: t });
+  const veh = selKind === 'tr' ? trailVeh(tSel) : ownVeh(VEH[gSel]);
+  const k = `${selKind}:${selKind === 'tr' ? tSel : gSel}:${veh.trail}:${store.veh}`;
+  if (k !== pvKey) { pvKey = k; trails.delete('~pv'); }
+  const dt = Math.min(0.05, Math.max(0.001, t - pvLast)); pvLast = t;
+  const V = 230, X = t * V, Y = Math.sin(t * 1.7) * 12, ang = Math.atan2(Math.cos(t * 1.7) * 12 * 1.7, V);
+  updateTrail('~pv', veh, { x: X, y: Y, ang }, V, 0.06 + 0.06 * Math.sin(t * 2.3), Math.sin(t * 0.9) > -0.5, t, dt);
+  pctx.save(); pctx.translate(w * 0.66, h / 2); pctx.scale(1.7, 1.7); pctx.translate(-X, -Y);
+  drawTrail('~pv', veh, t, pctx);
+  drawVehicle(pctx, veh, X, Y, ang, { tm: t });
   pctx.restore();
 }
 

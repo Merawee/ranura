@@ -139,7 +139,25 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 .bar{height:12px;border-radius:999px;background:rgba(0,0,0,.3);overflow:hidden;margin:4px 0}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,#4fd1ff,#7dff9a);border-radius:999px;transition:width .8s}
 .splits{display:flex;justify-content:center;gap:12px;font-size:14px;color:#cfe6ff;margin-top:4px}
-/* garaje */
+/* tienda (antes garaje) */
+.pcoin{display:inline-block;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff,#ffc2e2 45%,#f78fc4);box-shadow:inset 0 -2px 0 rgba(150,30,90,.25);vertical-align:-3px}
+.wallet{display:flex;flex-direction:column;gap:3px}
+.wallet .coins{font-size:15px;padding:1px 8px 1px 4px}
+.wallet .coin,.wallet .pcoin{width:15px;height:15px}
+#gtCats{margin:0 0 6px}
+#gtCats .chip.sel,#gTabs .chip.sel{background:var(--yel);color:var(--ink)}
+.vc .pr.pk{background:#e0569c}
+.gsec{font-size:20px;margin:12px 0 0;letter-spacing:.04em}
+.giftcard h2{font-size:30px;letter-spacing:.05em;color:#ffc2e2}
+.giftwrap{position:relative;height:170px;display:grid;place-items:center}
+.giftbox{font-size:120px;line-height:1;animation:wob 1s ease-in-out infinite alternate;filter:drop-shadow(0 6px 0 rgba(0,0,0,.25))}
+.giftbox.shake{animation:gshake .12s linear infinite}
+.giftbox.pop{animation:pop .45s ease-out}
+@keyframes gshake{0%{transform:rotate(-10deg) scale(1.05)}50%{transform:rotate(10deg) scale(1.1)}100%{transform:rotate(-10deg) scale(1.05)}}
+#giftFx{position:absolute;left:50%;top:50%;pointer-events:none}
+#giftFx i{position:absolute;width:10px;height:10px;border-radius:2px;animation:gfx .9s ease-out forwards}
+@keyframes gfx{from{transform:translate(0,0) rotate(0);opacity:1}to{transform:translate(var(--x),var(--y)) rotate(540deg);opacity:0}}
+
 .cat h3{font-size:16px;letter-spacing:.06em;margin:10px 0 4px;color:#cfe6ff;text-transform:uppercase}
 .vgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 @media (min-width:640px){.vgrid{grid-template-columns:repeat(6,1fr)}}
@@ -228,7 +246,7 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
   <div id="top">
     <button class="ibtn" id="bSet" aria-label="Ajustes">⚙️</button>
     <div class="tour"><div id="tourName" class="sh">Mapa del día</div><div id="tourClock" class="sh">--:--:--</div></div>
-    <div class="coins sh"><span class="coin"></span><span id="coins">0</span></div>
+    <div class="wallet"><div class="coins sh"><span class="coin"></span><span id="coins">0</span></div><div class="coins sh"><span class="pcoin"></span><span id="pinks">0</span></div></div>
   </div>
   <div id="mid">
     <div id="bubbles"></div>
@@ -236,7 +254,7 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
       <button class="rbtn" id="bGlobal" aria-label="Clasificación">🏆<small>Tabla</small></button>
       <button class="rbtn" id="bWeek" aria-label="Liga semanal">👑<small>Semana</small></button>
       <button class="rbtn" id="bGift" aria-label="Regalo">🎁<small id="giftT">¡Listo!</small><span class="dot hide" id="giftDot"></span></button>
-      <button class="rbtn" id="bGarage" aria-label="Garaje">🚗<small>Garaje</small></button>
+      <button class="rbtn" id="bGarage" aria-label="Tienda">🛒<small>Tienda</small></button>
       <button class="rbtn" id="bProfile" aria-label="Perfil"><img class="av" id="meAv" alt=""><small>Perfil</small></button>
     </div>
   </div>
@@ -283,7 +301,7 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
     <div class="splits" id="rSplits"></div>
     <div class="muted" id="rPlace" style="margin-top:6px"></div>
     <div class="medal"><div class="mico" id="rMedal"></div><div style="text-align:left"><div id="rMedalName" style="font-size:20px"></div><div class="muted" id="rNext"></div></div></div>
-    <div class="rew"><span><span class="coin"></span> <b id="rCoins">+0</b></span><span>⭐ <b id="rXp">+0 XP</b></span></div>
+    <div class="rew"><span><span class="coin"></span> <b id="rCoins">+0</b></span><span><span class="pcoin"></span> <b id="rPink">+0</b></span><span>⭐ <b id="rXp">+0 XP</b></span></div>
     <div class="muted" id="rLevel"></div>
     <div class="bar"><i id="rBar" style="width:0"></i></div>
     <div class="row" style="margin-top:12px"><button class="bbtn" id="bAgain">REPETIR</button><button class="gbtn" id="bCont" style="font-size:22px">CONTINUAR</button></div>
@@ -292,8 +310,9 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 
 <!-- garaje -->
 <div class="panel hide" id="pGarage">
-  <div class="phead"><button class="ibtn" id="bGarBack">←</button><h2 class="sh">GARAJE <span class="sub" id="gCount"></span></h2><div class="coins sh"><span class="coin"></span><span id="gCoins">0</span></div></div>
-  <div class="tabs" id="gTabs"><button class="chip sel" id="gtAll">TODOS</button><button class="chip" id="gtOwn">ADQUIRIDOS</button></div>
+  <div class="phead"><button class="ibtn" id="bGarBack">←</button><h2 class="sh">TIENDA <span class="sub" id="gCount"></span></h2><div class="wallet"><div class="coins sh"><span class="coin"></span><span id="gCoins">0</span></div><div class="coins sh"><span class="pcoin"></span><span id="gPink">0</span></div></div></div>
+  <div class="tabs" id="gTabs"><button class="chip sel" id="gtCars">🚗 COCHES</button><button class="chip" id="gtTr">💨 ESTELAS</button><button class="chip" id="gtOwn">ADQUIRIDOS</button></div>
+  <div class="chips hide" id="gtCats"></div>
   <div class="pbody" id="gList"></div>
   <div id="gBot">
     <canvas id="gPrev"></canvas>
@@ -376,16 +395,29 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
   </div>
 </div>
 
-<!-- ruleta del garaje -->
+<!-- regalo cada 4 h -->
+<div class="panel glass hide" id="pGift">
+  <div class="card center giftcard">
+    <h2 class="sh" id="giftTitle">REGALO PARA GAY</h2>
+    <div class="giftwrap"><button class="giftbox" id="giftBox" aria-label="Abrir regalo">🎁</button><div id="giftFx"></div></div>
+    <div class="muted" id="giftHint">Toca el regalo para abrirlo</div>
+    <div id="giftRew" class="hide pop"><div class="sh" style="font-size:24px">¡REGALO ABIERTO!</div>
+      <div class="rew" style="font-size:26px"><span><span class="coin"></span> <b id="gRewG">+150</b></span><span><span class="pcoin"></span> <b id="gRewP">+75</b></span></div>
+      <div class="muted">Las monedas rosas son para estelas. Vuelve en 4 horas a por otro.</div></div>
+    <button class="gbtn" id="giftOk" style="font-size:20px;margin-top:12px">LUEGO</button>
+  </div>
+</div>
+
+<!-- ruleta de la tienda (vehículos o estelas) -->
 <div id="spinBox" class="hide">
   <div class="card center">
-    <h2 class="sh">RULETA</h2>
+    <h2 class="sh" id="spinTitle">RULETA</h2>
     <div id="reel"><canvas id="reelC"></canvas><div id="reelLine"></div></div>
     <div id="spinOdds" class="muted"></div>
   </div>
 </div>
 
 <div id="toast"></div>
-<script type="module" src="js/main.js?v=20261204r"></script>
+<script type="module" src="js/main.js?v=20261204s"></script>
 </body>
 </html>
