@@ -166,21 +166,25 @@ function findCrossings(pts, tx, ty) {
   return out;
 }
 
-const SIZE = { sprint: { rx: 700, ry: 940, minR: 105 }, pro: { rx: 760, ry: 1020, minR: 82 } };
+// gp (Gran Premio del fin de semana, 5 vueltas) y duel (duelos 1 contra 1, 2 vueltas de un circuito muy largo): añadidos el 2026-12-05;
+// usan la misma generación que `pro` con tamaños mayores (`big`). No tocan sprint/pro (sus mapas y récords no cambian).
+const SIZE = { sprint: { rx: 700, ry: 940, minR: 105 }, pro: { rx: 760, ry: 1020, minR: 82 }, gp: { rx: 900, ry: 1200, minR: 86, big: true }, duel: { rx: 1150, ry: 1550, minR: 88, big: true } };
+export const LAPS_OF = { sprint: 2, pro: 2, gp: 5, duel: 2 };
 
-// mode: 'sprint' | 'pro'
+// mode: 'sprint' | 'pro' | 'gp' | 'duel'
 // `from`: intento por el que empezar (los mapas fijos guardan el que funcionó
 // para generarse al instante; el resultado es idéntico)
 export function buildTrack(dayId, mode, from = 0) {
   const seed = hashStr(dayId + ':' + mode + ':ranura2');
-  const pro = mode === 'pro';
+  const pro = mode !== 'sprint';
   const { rx, ry, minR } = SIZE[mode];
-  const want = pick(mulberry32(seed), MIX[mode]);
+  const big = !!SIZE[mode].big;
+  const want = pick(mulberry32(seed), MIX[mode] || MIX.pro);
   for (let attempt = from; attempt < 400; attempt++) {
     const rng = mulberry32(seed + attempt * 7919);
     const shape = attempt < 250 ? want : 'loop';
     const f = SHAPES[shape];
-    const n = (pro ? 14 : 10) + Math.floor(rng() * 6);
+    const n = (big ? 17 : pro ? 14 : 10) + Math.floor(rng() * 6);
     const rot = rng() * Math.PI * 2, cr = Math.cos(rot), sr = Math.sin(rot);
     const jit = (pro ? 0.26 : 0.16) * (shape === 'loop' ? 1 : 0.55);
     const ctrl = [];
@@ -217,7 +221,7 @@ export function buildTrack(dayId, mode, from = 0) {
     const xs = findCrossings(pts, g.tx, g.ty);
     if (!xs) continue;
     if (shape !== 'loop' && xs.length === 0) continue;  // la forma pedía cruce
-    if (xs.length > (pro ? 3 : 2)) continue;
+    if (xs.length > (big ? 4 : pro ? 3 : 2)) continue;
     const clear = Math.ceil(320 / DS);
     const near0 = (i) => Math.min(i, m - i) < clear;
     if (xs.some((c) => near0(c.i) || near0(c.j))) continue;
@@ -238,7 +242,7 @@ function finish(pts, g, xs, dayId, mode, rng, shape) {
     return { c: up, a: up - half, b: up + half, x: c.x, y: c.y };
   });
   return {
-    dayId, mode, shape, id: dayId + '-' + mode, n, L: n * DS, pts, tx: g.tx, ty: g.ty, k: g.k, bridges,
+    dayId, mode, shape, id: dayId + '-' + mode, n, L: n * DS, pts, tx: g.tx, ty: g.ty, k: g.k, bridges, laps: LAPS_OF[mode] || 2,
     box: { x0: minX, y0: minY, x1: maxX, y1: maxY }, seed: Math.floor(rng() * 1e9),
   };
 }

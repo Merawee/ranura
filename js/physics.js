@@ -4,7 +4,7 @@
 //  - libre: el coche se mueve por los 3 carriles. Si va demasiado rápido en una
 //    curva se abre hacia fuera; al soltar en una curva se cierra hacia dentro
 //    (por dentro el recorrido es más corto). Con gas y agarre mantiene su carril.
-import { W, DS, sample } from './track.js';
+import { W, DS, sample } from './track.js?v=20261205a';
 
 export const STEP = 1 / 240;
 export const LAPS = 2;
@@ -120,9 +120,9 @@ export function makeBot(t, margin = 0.97) {
 
 export function simulateBot(t) {
   const c = newCar(), bot = makeBot(t), ghost = [];
-  const goal = t.L * LAPS;
+  const goal = t.L * (t.laps || LAPS);   // gp: 5 vueltas, duel: 1 (2026-12-05)
   let ticks = 0, prev = 0;
-  while (c.s < goal && ticks < 240 * 400) {
+  while (c.s < goal && ticks < 240 * 900) {
     if (ticks % 8 === 0) ghost.push([Math.round(c.s * 10) / 10, Math.round(c.d)]);
     prev = c.s;
     step(t, c, bot(c));

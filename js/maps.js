@@ -62,6 +62,29 @@ export function pastWeeks(n = 4) {
   return out;
 }
 
+// Gran Premio del fin de semana (2026-12-05): un circuito largo de 5 vueltas que se corre sábado y domingo
+// (hora de España) y cierra el lunes a las 00:00. Id = 'gp' + fecha del sábado (scores.track).
+const dow = (key) => new Date(dayMs(key)).getUTCDay();   // 0 = domingo … 6 = sábado
+export const GP_FIRST = '2026-12-05';   // primer Gran Premio: fin de semana del 5–6 de diciembre de 2026 (el 5 es sábado)
+export const gpSat = (key) => { const d = dow(key); const s = d === 6 ? key : d === 0 ? addDays(key, -1) : null; return s && s >= GP_FIRST ? s : null; };
+export const nextGpSat = (key) => { let k = key; while (dow(k) !== 6 || k < GP_FIRST) k = addDays(k, 1); return k; };
+export const gpId = (sat) => 'gp' + sat.replace(/-/g, '');
+export const gpClosed = (sat) => today() > addDays(sat, 1);
+// GP_FROM: intento de generación que funciona para cada fin de semana desde GP_FIRST (2 cifras base 36), como FROM
+const GP_FROM = '0004050002050o0h010f0a0405010757040t05050o0a020008030201221b02000006052r0200050j010u091200030i010s0e0l0o020a07220100000f';
+export function gpMap(sat) {
+  const j = Math.round((dayMs(sat) - dayMs(GP_FIRST)) / (7 * 86400000));
+  const from = j >= 0 && 2 * j + 2 <= GP_FROM.length ? parseInt(GP_FROM.slice(2 * j, 2 * j + 2), 36) : 0;
+  return { id: gpId(sat), day: sat, seed: 'gp-' + sat, mode: 'gp', from };
+}
+// Grandes Premios ya cerrados, del más reciente al más antiguo
+export function pastGps(n = 6) {
+  const out = []; let k = nextGpSat(today());
+  k = addDays(k, -7);
+  while (k >= GP_FIRST && out.length < n) { if (gpClosed(k)) out.push(k); k = addDays(k, -7); }
+  return out;
+}
+
 // Días ya jugados antes de hoy, del más reciente al más antiguo
 export function pastDays(n = 14) {
   const out = []; let k = addDays(today(), -1);

@@ -273,7 +273,16 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 #rExtra{font-size:13px;line-height:1.3;margin-top:6px;text-align:left;max-height:22vh;overflow-y:auto}
 #rExtra div{background:rgba(0,0,0,.18);border-radius:10px;padding:4px 8px;margin-top:3px}
 #rExtra .coin,#rExtra .pcoin,#rExtra .gcoin{width:13px;height:13px}
-#pMeta .seg button{font-size:15px}
+#pMeta .seg button,#pDuel .seg button{font-size:15px}
+#modes{display:flex;gap:6px;padding:6px 8px 0;pointer-events:auto}
+#modes .chip{flex:1;justify-content:center;background:rgba(10,30,70,.55);color:#cfe6ff;font-size:13px;padding:6px 6px 4px;position:relative;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+#modes .chip.sel{background:var(--yel);color:var(--ink)}
+#modes .dot{position:absolute;top:-4px;right:-4px;width:14px;height:14px;border-radius:50%;background:var(--red);border:2px solid #fff}
+.duelc{display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.18);border-radius:14px;padding:8px;margin-top:6px}
+.duelc img{width:40px;height:40px;flex:none}
+#duelBody input[type=text]{margin-top:4px}
+#duelBody .xt{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+#duelBody .avh{font-size:13px;font-weight:700;opacity:.8}
 .ffx{position:fixed;inset:0;pointer-events:none;z-index:9;overflow:hidden}
 .ffx i{position:absolute;top:-8%;display:block;font-style:normal;animation:ffall 2s linear forwards;will-change:transform}
 .ffx.confeti i{border-radius:2px}
@@ -296,6 +305,7 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
     <div class="tour"><div id="tourName" class="sh">Mapa del día</div><div id="tourClock" class="sh">--:--:--</div></div>
     <div class="wallet"><div class="coins sh"><span class="coin"></span><span id="coins">0</span></div><div class="coins sh"><span class="pcoin"></span><span id="pinks">0</span></div><div class="coins sh"><span class="gcoin"></span><span id="gems">0</span></div></div>
   </div>
+  <div id="modes"><button class="chip sel" id="mDay">📅 DÍA</button><button class="chip" id="mGp">🏁 GRAN PREMIO<span class="dot hide" id="gpDot"></span></button><button class="chip" id="mDuel">⚔️ DUELOS</button></div>
   <div id="mid">
     <div id="bubbles"></div>
     <div id="side">
@@ -349,7 +359,7 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
     <div><span class="tag" id="rTag"></span></div>
     <div class="splits" id="rSplits"></div>
     <div class="muted" id="rPlace" style="margin-top:6px"></div>
-    <div class="medal"><div class="mico" id="rMedal"></div><div style="text-align:left"><div id="rMedalName" style="font-size:20px"></div><div class="muted" id="rNext"></div></div></div>
+    <div class="medal" id="rMedalBox"><div class="mico" id="rMedal"></div><div style="text-align:left"><div id="rMedalName" style="font-size:20px"></div><div class="muted" id="rNext"></div></div></div>
     <div class="rew"><span><span class="coin"></span> <b id="rCoins">+0</b></span><span><span class="pcoin"></span> <b id="rPink">+0</b></span><span>⭐ <b id="rXp">+0 XP</b></span></div>
     <div class="muted" id="rLevel"></div>
     <div class="bar"><i id="rBar" style="width:0"></i></div>
@@ -377,7 +387,7 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 <div class="panel hide" id="pProfile">
   <div class="phead"><button class="ibtn" id="bProBack">←</button><h2 class="sh">PERFIL</h2><div style="width:40px"></div></div>
   <div class="pbody">
-    <div class="center"><img class="av" id="pAv" style="width:84px;height:84px;margin:0 auto" alt=""><div id="pName" class="sh" style="font-size:26px"></div><div id="pTitle" class="muted" style="color:#ffe8a3"></div>
+    <div class="center"><img class="av" id="pAv" style="width:84px;height:84px;margin:0 auto" alt=""><div id="pName" class="sh" style="font-size:26px"></div><div id="pTitle" class="muted" style="color:#ffe8a3"></div><div><span class="rb" id="pDiv" style="margin-top:4px">Liga: Bronce</span></div>
       <button class="tag" id="bEdit" style="margin:2px 0 6px">Cambiar nombre o casco</button></div>
     <div class="muted center" id="pLevel"></div>
     <div class="bar"><i id="pBar"></i></div>
@@ -387,7 +397,8 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
       <div class="tro"><div class="mico m1">🏆</div><b id="cup3">0</b>3.er puesto</div>
     </div>
     <div class="stats"><div><small>% DE MARICONA</small><b id="sRaces">0</b></div><div><small>GARAJE</small><b id="sGarage">0</b></div>
-      <div><small>SEMANAS GANADAS</small><b id="sWeeks">0</b></div><div><small>LEGENDARIOS</small><b id="sLegs">0</b></div></div>
+      <div><small>SEMANAS GANADAS</small><b id="sWeeks">0</b></div><div><small>LEGENDARIOS</small><b id="sLegs">0</b></div>
+      <div><small>DUELOS (G - P)</small><b id="sDuels">0 - 0</b></div></div>
     <div class="muted">Tus últimos días</div>
     <div class="hist" id="pHist"></div>
   </div>
@@ -400,11 +411,19 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
   <div class="pbody" id="metaBody"></div>
 </div>
 
+<!-- duelos 1 contra 1 -->
+<div class="panel hide" id="pDuel">
+  <div class="phead"><button class="ibtn" id="bDuelBack">←</button><h2 class="sh">DUELOS</h2><div class="wallet"><div class="coins sh"><span class="coin"></span><span id="dCoins">0</span></div></div></div>
+  <div class="seg"><button id="dtOpen" class="sel">ABIERTOS</button><button id="dtMine">MÍOS</button><button id="dtNew">⚔️ NUEVO</button></div>
+  <div class="pbody" id="duelBody"></div>
+</div>
+
 <!-- tabla completa -->
 <div class="panel hide" id="pBoard">
   <div class="phead"><button class="ibtn" id="bBoardBack">←</button><h2 class="sh">CLASIFICACIÓN<div class="sub" id="bbName"></div></h2><div style="width:40px"></div></div>
   <div class="seg"><button id="bmDay" class="sel">DIARIA</button><button id="bmWeek">SEMANAL</button></div>
   <div id="bbTabs" class="chips" style="margin-bottom:8px"></div>
+  <div id="wkDivs" class="chips hide" style="margin-bottom:8px"></div>
   <div id="wkStrip" class="wk hide"></div>
   <div class="pbody" id="list"></div>
   <div class="muted center" id="boardFoot" style="padding-top:6px"></div>
@@ -429,6 +448,7 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
     <img class="av" id="rvAv" style="width:64px;height:64px;margin:0 auto" alt="">
     <div id="rvName" class="sh" style="font-size:22px"></div>
     <div id="rvTime" class="muted"></div>
+    <div id="rvTitle" class="muted" style="color:#ffe8a3"></div>
     <div id="rvProf" class="hide">
       <canvas id="rvCar"></canvas>
       <div id="rvFav" class="muted"></div>
@@ -475,6 +495,6 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 </div>
 
 <div id="toast"></div>
-<script type="module" src="js/main.js?v=20261204w"></script>
+<script type="module" src="js/main.js?v=20261205a"></script>
 </body>
 </html>

@@ -51,6 +51,21 @@ export async function putSave(me, data, base, keepalive = false) {
 export async function week(start) {
   return rpc('week_top', { p_start: start });
 }
+// Divisiones (2026-12-05): los 5 primeros de cada día entre los jugadores de una división.
+// Si el servidor aún no tiene la función, se usa la liga general (todos cuentan como bronce).
+export async function weekDiv(start, div) {
+  try { return await rpc('week_top_div', { p_start: start, p_div: div }); }
+  catch (e) { if (/week_top_div|404|PGRST202/.test(String(e.message))) return div === 'bronce' ? week(start) : []; throw e; }
+}
+// Duelos 1 contra 1 (2026-12-05)
+export const duelOpen = (me, bet, target) => rpc('duel_open', { p_id: me.id, p_secret: me.secret, p_bet: bet | 0, p_target: target || null });
+export const duelPost = (me, id, ms, ghost, car, avatar) => rpc('duel_post', { p_id: me.id, p_secret: me.secret, p_duel: id, p_time: ms, p_ghost: ghost, p_car: car | 0, p_avatar: avatar | 0 });
+export const duelCancel = (me, id) => rpc('duel_cancel', { p_id: me.id, p_secret: me.secret, p_duel: id });
+export const duelList = (me) => rpc('duel_list', { p_id: me.id, p_secret: me.secret });
+export const duelAccept = (me, id) => rpc('duel_accept', { p_id: me.id, p_secret: me.secret, p_duel: id });
+export const duelRelease = (me, id) => rpc('duel_release', { p_id: me.id, p_secret: me.secret, p_duel: id });
+export const duelFinish = (me, id, ms, ghost, car, avatar) => rpc('duel_finish', { p_id: me.id, p_secret: me.secret, p_duel: id, p_time: ms, p_ghost: ghost, p_car: car | 0, p_avatar: avatar | 0 });
+export const duelAck = (me, id) => rpc('duel_ack', { p_id: me.id, p_secret: me.secret, p_duel: id });
 export async function ghost(track, playerId) {
   const r = await get(`scores?select=name,time_ms,car,avatar,ghost&track=eq.${encodeURIComponent(track)}&player_id=eq.${encodeURIComponent(playerId)}`);
   return r[0] || null;
