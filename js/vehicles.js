@@ -334,7 +334,12 @@ export function drawVehicle(ctx, veh, x, y, ang, opts = {}) {
   const xs = veh.xs || NOX;
   if (xs.includes(3) && !sil) { ctx.save(); ctx.globalAlpha = alpha * (0.35 + 0.15 * Math.sin(tm * 6)); ctx.fillStyle = veh.neon || veh.c2; ctx.beginPath(); ctx.ellipse(0, 0, 17, 10, 0, 0, 7); ctx.fill(); ctx.restore(); }
   TIRE = veh.tire || TIRE0; GLASS = veh.glass || GLASS0;
-  (SHAPES[veh.shape] || SHAPES.car)(ctx, veh, tm);
+  if (veh.paint && PAINT_MAP[veh.paint] && !sil) {   // pintura animada: solo cambia el color principal
+    const pv = { ...veh, c1: paintColor(veh.paint, veh.c1, tm, veh.id) };
+    (SHAPES[veh.shape] || SHAPES.car)(ctx, pv, tm);
+    paintSparkle(ctx, veh.paint, tm, veh.id);
+    ctx.globalAlpha = alpha;
+  } else (SHAPES[veh.shape] || SHAPES.car)(ctx, veh, tm);
   TIRE = TIRE0; GLASS = GLASS0;
   if (!sil) for (const k of xs) if (k !== 3) drawExtra(ctx, veh, k, tm);
   if (veh.leg && !sil) {
@@ -361,8 +366,53 @@ const NOX = [];
 export function customVeh(v, c) {
   if (!v || !c) return v;
   const xs = Array.isArray(c.x) ? c.x : c.x ? [c.x | 0] : NOX;   // antes un solo extra (número)
-  return { ...v, c1: c.c1 || v.c1, c2: c.c2 || v.c2, c3: c.c3 || v.c3, xs, tire: c.tire, glass: c.glass, neon: c.neon,
+  return { ...v, c1: c.c1 || v.c1, c2: c.c2 || v.c2, c3: c.c3 || v.c3, xs, tire: c.tire, glass: c.glass, neon: c.neon, paint: c.paint,
     trail: c.trail || v.trail, aura: c.trail === 'stars' && !v.aura ? (c.c2 || v.c2) : v.aura };
+}
+
+// ---------- pinturas animadas (2026-12-04, sección «Exclusivos» de la tienda, se pagan con diamantes) ----------
+// store.cust[id].paint = id de PAINTS; store.paints = las compradas. Solo cambian el color principal con el tiempo.
+export const PAINTS = [
+  { id: 'cromo', name: 'Cromo', gems: 3, desc: 'Brillo metálico que recorre el coche' },
+  { id: 'holo', name: 'Holográfica', gems: 5, desc: 'Cambia de color según se mueve' },
+  { id: 'arcoiris', name: 'Arcoíris', gems: 4, desc: 'Todos los colores, sin parar' },
+  { id: 'oro', name: 'Oro líquido', gems: 6, desc: 'Dorado con destellos' },
+  { id: 'neonp', name: 'Neón pulsante', gems: 4, desc: 'Late entre tu color y el blanco' },
+  { id: 'galaxia', name: 'Galaxia', gems: 6, desc: 'Noche violeta con estrellas que parpadean' },
+  { id: 'lava', name: 'Lava', gems: 5, desc: 'Rojo y naranja que hierven' },
+  { id: 'hielo', name: 'Hielo', gems: 4, desc: 'Azul glacial con escarcha' },
+];
+export const PAINT_MAP = Object.fromEntries(PAINTS.map((p) => [p.id, p]));
+function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+const rgb = (r, g, b) => `rgb(${r | 0},${g | 0},${b | 0})`;
+const mix = (a, b, u) => rgb(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u);
+const hsl = (h, s, l) => `hsl(${((h % 360) + 360) % 360},${s}%,${l}%)`;
+// color principal de una pintura en el instante tm (segundos)
+export function paintColor(id, base, tm, seed = 0) {
+  const t = tm + seed * 0.7;
+  switch (id) {
+    case 'cromo': { const u = 0.5 + 0.5 * Math.sin(t * 3); return mix(hexRgb('#6b7280'), hexRgb('#f8fafc'), u * u); }
+    case 'holo': return hsl(t * 70 + seed * 40, 90, 62);
+    case 'arcoiris': return hsl(t * 160, 100, 55);
+    case 'oro': { const u = 0.5 + 0.5 * Math.sin(t * 2.4); return mix(hexRgb('#b8860b'), hexRgb('#fff1a8'), u * u * u); }
+    case 'neonp': { const u = 0.5 + 0.5 * Math.sin(t * 5); return mix(hexRgb(base), hexRgb('#ffffff'), u * 0.7); }
+    case 'galaxia': { const u = 0.5 + 0.5 * Math.sin(t * 1.3); return mix(hexRgb('#1b1240'), hexRgb('#5b2a86'), u); }
+    case 'lava': { const u = 0.5 + 0.5 * Math.sin(t * 4); return mix(hexRgb('#b91c1c'), hexRgb('#fb923c'), u); }
+    case 'hielo': { const u = 0.5 + 0.5 * Math.sin(t * 2); return mix(hexRgb('#60a5fa'), hexRgb('#e0f2fe'), u); }
+  }
+  return base;
+}
+// destellos encima del coche para algunas pinturas (se dibuja tras la carrocería)
+function paintSparkle(ctx, id, tm, seed) {
+  if (id !== 'oro' && id !== 'galaxia' && id !== 'hielo') return;
+  ctx.fillStyle = id === 'galaxia' ? '#ffffff' : id === 'oro' ? '#fffbe6' : '#f0f9ff';
+  for (let i = 0; i < 5; i++) {
+    const ph = (tm * 1.4 + i * 0.37 + seed * 0.11) % 1, a = Math.sin(ph * Math.PI);
+    if (a <= 0) continue;
+    const x = -8 + ((i * 7.3 + seed) % 16), y = -4 + ((i * 4.1 + seed * 2) % 8), r = 0.5 + 1.1 * a;
+    ctx.globalAlpha = a * 0.9; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.35, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.35, y); ctx.closePath(); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
 }
 function drawExtra(ctx, v, k, tm) {
   ctx.save();

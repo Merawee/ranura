@@ -1,9 +1,10 @@
 import { buildTrack, worldAt, onBridge, W } from './track.js';
 import { STEP, LAPS, newCar, step, makeBot, simulateBot } from './physics.js';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js';
-import { VEH, CATS, FREE, LEGS, RARITY, RAR_ORDER, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, CUST_COLORS, CUST_EXTRAS, CUST_TIRES, CUST_GLASS, CUST_TRAILS, customVeh, wheeled } from './vehicles.js?v=20261204d';
+import { VEH, CATS, FREE, LEGS, RARITY, RAR_ORDER, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, CUST_COLORS, CUST_EXTRAS, CUST_TIRES, CUST_GLASS, CUST_TRAILS, customVeh, wheeled, PAINTS, PAINT_MAP } from './vehicles.js?v=20261204e';
 import * as net from './net.js?v=20261204a';
 import { TRAILS, TR_MAP, TR_CATS, LEGACY_TR, trailSim, trailDraw } from './trails.js?v=20261204a';
+import * as meta from './meta.js?v=20261204a';
 import { ROBOTS } from './robots.js?v=20261203q';
 import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks } from './maps.js?v=20261204b';
 
@@ -32,6 +33,9 @@ function fixStore() {
   // quien ya tenía una estela puesta desde «Personalizar» (antes gratis) se la queda
   for (const c of Object.values(store.cust)) if (c && c.trail) { if (!TR_MAP[c.trail]) delete c.trail; else if (!store.trOwned.includes(c.trail)) store.trOwned.push(c.trail); }
   store.weeks ||= {}; store.weekWins ??= 0;   // liga semanal: semanas ya cerradas y semanas ganadas
+  // progresión (2026-12-04): diamantes, pinturas, títulos y efectos de meta comprados; cofres desde el nivel actual
+  store.gems ??= meta.GEM_START; store.paints ||= []; store.titles ||= []; store.fx ||= [];
+  store.chestLv ??= levelInfo(store.xp).lv;
   if (!store.owned.includes(store.veh)) store.veh = store.owned[0] ?? 0;
   // historial: cada entrada lleva su día. m1 es el 3 de diciembre; los mapas fijos m2–m6
   // de la versión anterior se quedan guardados pero ya no cuentan para copas.
@@ -42,7 +46,7 @@ function fixStore() {
   delete store.map; delete store.mode;
 }
 fixStore();
-const GIFT_H = 2, SPIN = 500;         // regalo cada 2 h (desde el 2026-12-04; antes 4 h); ruleta de vehículos (monedas de oro)
+const GIFT_H = 2, SPIN = 600;         // regalo cada 2 h (desde el 2026-12-04; antes 4 h); ruleta de vehículos: 600 de oro (antes 500; subida con los premios nuevos)
 const SPIN_TR = 200, GIFT_PINK = 75, RACE_PINK = 2;   // ruleta de estelas (rosas), regalo y carrera en rosas
 const WPTS = [5, 3, 2, 1, 0];          // puntos de liga por puesto del día (1.º–5.º)
 const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch {} };
@@ -57,7 +61,8 @@ const me = () => ({ id: store.id, secret: store.secret });
 // ---------- cuenta en la nube ----------
 // Se entra con solo el nombre (decisión del usuario). El progreso viaja en saves.data con un
 // número de revisión: si otro dispositivo guardó antes, se mezclan las dos copias.
-const SYNC = ['name', 'avatar', 'veh', 'owned', 'coins', 'xp', 'races', 'pb', 'hist', 'meds', 'cups', 'giftAt', 'giftV', 'weeks', 'weekWins', 'cust', 'fav', 'tries', 'pink', 'trOwned', 'at'];
+const SYNC = ['name', 'avatar', 'veh', 'owned', 'coins', 'xp', 'races', 'pb', 'hist', 'meds', 'cups', 'giftAt', 'giftV', 'weeks', 'weekWins', 'cust', 'fav', 'tries', 'pink', 'trOwned', 'at',
+  'gems', 'streak', 'mis', 'chestLv', 'offers', 'pass', 'paints', 'titles', 'title', 'fx', 'fxOn'];
 function snapshot() {
   const d = {};
   for (const k of SYNC) if (store[k] !== undefined) d[k] = store[k];
@@ -70,12 +75,18 @@ function snapshot() {
 // monedas, vehículo en uso, nombre y casco vienen de la copia tocada más recientemente.
 function mergeSave(a, b) {
   const n = (b.at || 0) > (a.at || 0) ? b : a, m = { ...a };
-  for (const k of ['name', 'avatar', 'veh', 'coins', 'pink', 'cust', 'fav']) if (n[k] !== undefined) m[k] = n[k];
+  for (const k of ['name', 'avatar', 'veh', 'coins', 'pink', 'gems', 'cust', 'fav', 'title', 'fxOn']) if (n[k] !== undefined) m[k] = n[k];
   m.tries = {};
   for (const o of [b.tries || {}, a.tries || {}]) for (const [k, v] of Object.entries(o)) m.tries[k] = Math.max(m.tries[k] | 0, v | 0);
-  m.owned = [...new Set([...(a.owned || []), ...(b.owned || [])])];
-  m.trOwned = [...new Set([...(a.trOwned || []), ...(b.trOwned || [])])];
-  for (const k of ['xp', 'races', 'weekWins', 'giftAt', 'giftV', 'at']) m[k] = Math.max(a[k] || 0, b[k] || 0);
+  for (const k of ['owned', 'trOwned', 'paints', 'titles', 'fx']) m[k] = [...new Set([...(a[k] || []), ...(b[k] || [])])];
+  for (const k of ['xp', 'races', 'weekWins', 'giftAt', 'giftV', 'at', 'chestLv']) m[k] = Math.max(a[k] || 0, b[k] || 0);
+  // progresión: racha, misiones, ofertas y pase → la copia más avanzada; si son del mismo día/temporada, lo mejor de cada una
+  { const x = a.streak, y = b.streak; m.streak = !x ? y : !y ? x : x.last === y.last ? { ...x, n: Math.max(x.n, y.n), best: Math.max(x.best || 0, y.best || 0) } : x.last > y.last ? x : y; }
+  { const x = a.mis, y = b.mis; m.mis = !x ? y : !y ? x : x.day !== y.day ? (x.day > y.day ? x : y)
+    : { day: x.day, all: !!(x.all || y.all), m: x.m.map((q) => { const o = (y.m || []).find((z) => z.id === q.id) || q; return { id: q.id, n: Math.max(q.n | 0, o.n | 0), done: !!(q.done || o.done) }; }) }; }
+  { const x = a.offers, y = b.offers; m.offers = !x ? y : !y ? x : x.day !== y.day ? (x.day > y.day ? x : y) : { day: x.day, bought: [...new Set([...x.bought, ...y.bought])] }; }
+  { const x = a.pass, y = b.pass; m.pass = !x ? y : !y ? x : x.season !== y.season ? (x.season > y.season ? x : y)
+    : { season: x.season, pts: Math.max(x.pts | 0, y.pts | 0), claimed: [...new Set([...x.claimed, ...y.claimed])] }; }
   for (const k of ['meds', 'cups']) m[k] = [0, 1, 2].map((i) => Math.max((a[k] || [])[i] || 0, (b[k] || [])[i] || 0));
   m.pb = { ...(b.pb || {}) };
   for (const [k, p] of Object.entries(a.pb || {})) { const q = m.pb[k]; if (!q || p.ms < q.ms || (p.ms === q.ms && p.ghost && !q.ghost)) m.pb[k] = p; }
@@ -95,9 +106,15 @@ function adopt(data, rev) {
 }
 // repinta lo que esté a la vista tras recibir datos de la nube
 function afterSync() {
-  $('coins').textContent = store.coins; $('pinks').textContent = store.pink;
+  wallet();
   if (!$('home').classList.contains('hide')) refreshHome();
   if (!$('pGarage').classList.contains('hide') && !spinning) renderGarage();
+  if (!$('pMeta').classList.contains('hide')) renderMeta();
+}
+// monedas de oro, rosas y diamantes en todas las barras
+function wallet() {
+  for (const [id, v] of [['coins', store.coins], ['gCoins', store.coins], ['pinks', store.pink], ['gPink', store.pink], ['gems', store.gems], ['gGems', store.gems], ['mGems', store.gems]]) $(id).textContent = v;
+  $('metaDot').classList.toggle('hide', !meta.passClaimable(store, day));
 }
 function schedulePush() { clearTimeout(pushT); pushT = setTimeout(() => pushSave(), 2500); }
 async function pushSave(keepalive = false) {
@@ -153,6 +170,7 @@ function getT(day) {
 }
 let day = today();
 let TR = getT(day), T = TR.t;
+const laps = () => T.laps || LAPS;   // vueltas del circuito en pista (los del día: 2)
 const fmtDay = (d) => { const [, m, dd] = d.split('-'); return `${+dd} ${['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][+m - 1]}`; };
 const medalFor = (tr, time) => (time <= tr.th3 ? 3 : time <= tr.th2 ? 2 : 1);
 const MEDAL = ['', 'Novato', 'Pro', 'Maestro'];
@@ -255,7 +273,7 @@ const pb = () => store.pb[TR.id] || null;
 function resetDemo() { demo = newCar(); demoPrev = { ...demo }; demoBot = makeBot(T, 0.93); }
 
 function showOnly(...ids) {
-  for (const id of ['home', 'hud', 'pReg', 'pRes', 'pGarage', 'pProfile', 'pBoard', 'pSet', 'pRival', 'pMsg', 'pGift']) $(id).classList.toggle('hide', !ids.includes(id));
+  for (const id of ['home', 'hud', 'pReg', 'pRes', 'pGarage', 'pProfile', 'pBoard', 'pSet', 'pRival', 'pMsg', 'pGift', 'pMeta']) $(id).classList.toggle('hide', !ids.includes(id));
 }
 
 function startRace() {
@@ -270,7 +288,7 @@ function startRace() {
     store.tries = { [TR.id]: ((store.tries || {})[TR.id] | 0) + 1 };   // intentos del mapa de hoy; se reinicia con cada mapa
     save();
   }
-  $('hLap').textContent = `VUELTA 1/${LAPS}`; $('hTime').textContent = '00.00'; $('hDelta').textContent = '';
+  $('hLap').textContent = `VUELTA 1/${laps()}`; $('hTime').textContent = '00.00'; $('hDelta').textContent = '';
   const h = $('hint'); h.classList.toggle('hide', store.races > 3); h.style.opacity = 1;
   if (!rival || rival.auto) { pickDefaultRival(); loadBoard(TR.id); }
   autoBot = AUTO ? makeBot(T, 0.985) : null;
@@ -307,7 +325,7 @@ function tick() {
     const f = (lap * T.L - prevCar.s) / Math.max(1e-6, car.s - prevCar.s);
     const tCross = (ticks - 1 + f) * STEP;
     lapTimes.push(tCross - lapTimes.reduce((a, b) => a + b, 0));
-    if (lap >= LAPS) { finishTime = tCross; finish(); return; }
+    if (lap >= laps()) { finishTime = tCross; finish(); return; }
     beep(660, 0.1); banner('¡ÚLTIMA VUELTA!', 1200);
   }
   if (ticks > 240 * 240) { exitToMenu(); toast('Carrera demasiado larga'); }
@@ -319,13 +337,31 @@ function levelInfo(xp) {
   while (rest >= need) { rest -= need; lv++; need = 100 + (lv - 1) * 60; }
   return { lv, rest, need };
 }
-function addCoins(n) { store.coins = Math.max(0, store.coins + n); save(); $('coins').textContent = store.coins; }
-function addPink(n) { store.pink = Math.max(0, store.pink + n); save(); $('pinks').textContent = store.pink; }
+function addCoins(n) { store.coins = Math.max(0, store.coins + n); save(); wallet(); }
+function addPink(n) { store.pink = Math.max(0, store.pink + n); save(); wallet(); }
+function addGems(n) { store.gems = Math.max(0, (store.gems | 0) + n); save(); wallet(); }
+// texto de un premio {gold, pink, gems}
+const rewardText = (o) => [o.gold ? `+${o.gold} <span class="coin"></span>` : '', o.pink ? `+${o.pink} <span class="pcoin"></span>` : '', o.gems ? `+${o.gems} <span class="gcoin"></span>` : ''].filter(Boolean).join(' &nbsp;');
+// aplica un premio {gold, pink, gems, pts} (pts = puntos del pase de temporada)
+function grant(o) {
+  if (o.gold) store.coins += o.gold; if (o.pink) store.pink += o.pink; if (o.gems) store.gems = (store.gems | 0) + o.gems;
+  if (o.pts) meta.addPassPts(store, day, o.pts);
+  save(); wallet();
+}
+// resultado de meta.missionEvent → premios y líneas de texto (lines) o avisos (toast)
+function applyMissions(r, lines) {
+  if (!r.done.length && !r.all) return;
+  grant(r);
+  for (const m of r.done) { const t = `✅ Misión: ${m.name} · ${rewardText(m)}`; lines ? lines.push(t) : toast(t.replace(/<[^>]+>/g, (s) => (s.includes('pcoin') ? '🩷' : s.includes('gcoin') ? '💎' : '🪙'))); }
+  if (r.all) { const t = `🏅 ¡Las 3 misiones de hoy! ${rewardText(meta.MIS_ALL)}`; lines ? lines.push(t) : toast('🏅 ¡Las 3 misiones de hoy! +1 💎 +40 🩷'); }
+  if (!lines) chime();
+}
+const missionEv = (ev, n = 1) => applyMissions(meta.missionEvent(store, day, ev, n), null);
 
 // ---------- fin de carrera ----------
 async function finish() {
   state = 'done';
-  ghostRec.push([Math.round(T.L * LAPS * 10) / 10, Math.round(car.d)]);
+  ghostRec.push([Math.round(T.L * laps() * 10) / 10, Math.round(car.d)]);
   const time = finishTime, ms = Math.round(time * 1000);
   const old = pb(), improved = !AUTO && (!old || ms < old.ms);
   if (improved) store.pb[TR.id] = { ms, ghost: ghostRec };
@@ -343,6 +379,19 @@ async function finish() {
   const lvBefore = levelInfo(store.xp).lv;
   if (!AUTO) { store.xp += xp; addCoins(coins); addPink(RACE_PINK); save(); }
   if (!clip('win')) improved ? chime() : beep(520, 0.25, 0.12, 'triangle');
+  // progresión: misiones, racha y pase de temporada (nunca con el piloto automático)
+  const lines = [];
+  if (!AUTO) {
+    const ev = [['race', 1], ['laps', laps()], ['medal', medal]];
+    if (!car.crashes) ev.push(['clean', 1]);
+    if (improved && old) ev.push(['beat', 1]);
+    if (rival && !rival.cpu && !rival.me && time < rival.time / 1000) ev.push(['ghost', 1]);
+    for (const [e, n] of ev) applyMissions(meta.missionEvent(store, day, e, n), lines);
+    const st = meta.touchStreak(store, day);
+    if (st) { grant(st.reward); lines.push(`🔥 Racha: día ${st.n}${st.k === 7 ? ' · ¡semana completa, premio doble!' : ''} · ${rewardText(st.reward)}${st.lost ? `<br><span class="muted">Se perdió la racha anterior de ${st.lost} días</span>` : ''}`); }
+    const pts = 5 + medal * 5; grant({ pts }); lines.push(`🎫 Pase de temporada: +${pts} puntos`);
+  }
+  $('rExtra').innerHTML = lines.map((l) => `<div>${l}</div>`).join('');
 
   $('rTime').textContent = fmt(time);
   const tag = $('rTag');
@@ -364,6 +413,13 @@ async function finish() {
   if (rival && !rival.cpu && !rival.me) $('rPlace').textContent = time < rival.time / 1000 ? `Has batido a ${rival.name}` : `${rival.name} sigue delante (${fmt(rival.time / 1000)})`;
   else $('rPlace').textContent = '';
   showOnly('pRes');
+  if (store.fxOn && !AUTO) finishFx(store.fxOn);
+  // cofres por nivel (uno por cada nivel subido)
+  if (!AUTO) for (const c of meta.openChests(store, li.lv)) {
+    grant(c);
+    const got = [c.trail ? `💨 Estela <b>${TR_MAP[c.trail].name}</b>` : '', c.car != null ? `🚗 Vehículo <b>${VEH[c.car].name}</b>` : ''].filter(Boolean).join('<br>');
+    message('🎁', `¡COFRE DE NIVEL ${c.lv}!`, `${rewardText(c)}${got ? '<br>' + got : ''}<br><span class="muted">Cada nivel trae un cofre; cada 5 una estela y cada 10 un vehículo.</span>`);
+  }
 
   if (!net.online || AUTO) return;               // el piloto automático nunca puntúa
   try {
@@ -689,7 +745,7 @@ function hud() {
   if (state !== 'race' && state !== 'count') return;
   const t = ticks * STEP;
   $('hTime').textContent = fmt(t);
-  $('hLap').textContent = `VUELTA ${Math.min(LAPS, Math.floor(car.s / T.L) + 1)}/${LAPS}`;
+  $('hLap').textContent = `VUELTA ${Math.min(laps(), Math.floor(car.s / T.L) + 1)}/${laps()}`;
   const ref = pb()?.ghost || (rival && rival.ghost);
   const d = $('hDelta');
   if (state === 'race' && ref && car.s > 60) {
@@ -718,7 +774,7 @@ function frame(now) {
   render(state === 'race' || state === 'menu' ? acc / STEP : 1, dt);
   hud();
   engine(state === 'menu' ? 0 : car.v, throttle, state === 'race' || state === 'count');
-  if (!$('pGarage').classList.contains('hide')) drawPreview(now / 1000);
+  if (!$('pGarage').classList.contains('hide')) { drawPreview(now / 1000); if (gTab === 'vip') drawPaintSwatches(now / 1000); }
   requestAnimationFrame(frame);
 }
 
@@ -771,7 +827,8 @@ function openHome() {
 }
 function refreshHome() {
   $('tourName').textContent = `Mapa del día · ${TR.w.name}`;
-  $('coins').textContent = store.coins; $('pinks').textContent = store.pink;
+  wallet();
+  { const ms = meta.missionsFor(store, day), n = ms.filter((m) => m.done).length; $('metaT').textContent = n === 3 ? 'Misiones ✓' : `Misiones ${n}/3`; }
   $('meAv').src = avatarURL(store.avatar);
   const p = pb(), h = store.hist[TR.id];
   $('myInfo').textContent = '';   // a petición del usuario, encima de CORRER solo salen los intentos
@@ -978,7 +1035,8 @@ $('giftBox').onclick = () => {
   const n = 150;
   // el premio se guarda ya, antes de la animación
   store.giftAt = Date.now() + GIFT_H * 3600 * 1000; store.giftV = 2; store.coins += n; store.pink += GIFT_PINK; save();
-  $('coins').textContent = store.coins; $('pinks').textContent = store.pink; updateClock();
+  wallet(); updateClock();
+  setTimeout(() => missionEv('gift'), 1200);
   $('giftHint').classList.add('hide'); $('giftBox').classList.add('shake');
   [0, 140, 280, 420].forEach((d, i) => setTimeout(() => beep(480 + i * 110, 0.06, 0.08, 'triangle'), d));
   setTimeout(() => {
@@ -1211,6 +1269,7 @@ $('bProBack').onclick = () => openHome();
 $('bEdit').onclick = () => openReg(true);
 function openProfile() {
   $('pAv').src = avatarURL(store.avatar); $('pName').textContent = store.name;
+  $('pTitle').textContent = store.title && meta.TITLE_MAP[store.title] ? meta.TITLE_MAP[store.title].name : '';
   const li = levelInfo(store.xp);
   $('pLevel').textContent = `Nivel ${li.lv} · ${li.rest} / ${li.need} XP · ${store.xp} XP en total`;
   $('pBar').style.width = (100 * li.rest / li.need).toFixed(1) + '%';
@@ -1274,14 +1333,23 @@ let gTab = 'cars', tCat = 'all';   // gTab: 'cars' | 'tr' | 'own'; tCat: categor
 $('gtCars').onclick = () => { if (spinning) return; gTab = 'cars'; selKind = 'car'; renderGarage(); $('gList').scrollTop = 0; };
 $('gtTr').onclick = () => { if (spinning) return; gTab = 'tr'; selKind = 'tr'; renderGarage(); $('gList').scrollTop = 0; };
 $('gtOwn').onclick = () => { if (spinning) return; gTab = 'own'; renderGarage(); $('gList').scrollTop = 0; };
+$('gtOffer').onclick = () => { if (spinning) return; gTab = 'offer'; renderGarage(); $('gList').scrollTop = 0; };
+$('gtVip').onclick = () => { if (spinning) return; gTab = 'vip'; renderGarage(); $('gList').scrollTop = 0; };
 const sortPrice = (v) => (v.price < 0 ? 5000 : v.price);
 const sortTrPrice = (t) => (t.price < 0 ? 2000 : t.price);
 function renderGarage() {
   const nt = store.trOwned.length;
   $('gCount').textContent = gTab === 'tr' ? `${nt}/${TRAILS.length}` : gTab === 'cars' ? `${store.owned.length}/${VEH.length}` : '';
-  $('gCoins').textContent = store.coins; $('gPink').textContent = store.pink;
-  for (const [id, t] of [['gtCars', 'cars'], ['gtTr', 'tr'], ['gtOwn', 'own']]) $(id).classList.toggle('sel', gTab === t);
+  wallet();
+  for (const [id, t] of [['gtCars', 'cars'], ['gtTr', 'tr'], ['gtOwn', 'own'], ['gtOffer', 'offer'], ['gtVip', 'vip']]) $(id).classList.toggle('sel', gTab === t);
   $('gtOwn').textContent = `ADQUIRIDOS ${store.owned.length + nt}`;
+  $('gBot').classList.toggle('hide', gTab === 'offer' || gTab === 'vip');
+  if (gTab === 'offer' || gTab === 'vip') {
+    $('gtCats').classList.add('hide');
+    const list = $('gList'); list.textContent = '';
+    if (gTab === 'offer') offerSection(list); else vipSection(list);
+    return;
+  }
   // categorías de estelas (solo en ESTELAS)
   const cb = $('gtCats'); cb.classList.toggle('hide', gTab !== 'tr');
   if (gTab === 'tr') {
@@ -1351,6 +1419,161 @@ function trailSections(list, own) {
   if (!any) { const e = document.createElement('div'); e.className = 'empty muted'; e.textContent = own ? 'Aún no tienes estelas: cómpralas en ESTELAS o prueba la ruleta.' : 'No hay estelas aquí.'; list.append(e); }
 }
 const price = (n) => n.toLocaleString('es-ES').replace(/ /g, '.');
+// ---------- oferta del día (3 rebajas, las mismas para todos, cambian a las 00:00) ----------
+function offerSection(list) {
+  const h = document.createElement('div'); h.className = 'offhead';
+  const s = Math.floor(msToMidnight() / 1000);
+  h.innerHTML = `🔥 <b>OFERTAS DEL DÍA</b><br><span class="muted">Cambian en ${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')} · solo una compra de cada</span>`;
+  list.append(h);
+  const box = document.createElement('div'); box.className = 'offgrid'; list.append(box);
+  meta.offersFor(day).forEach((o, i) => {
+    const isCar = o.k === 'car', item = isCar ? VEH[o.id] : TR_MAP[o.id];
+    if (!item) return;
+    const owned = isCar ? store.owned.includes(o.id) : store.trOwned.includes(o.id), bought = meta.offerBought(store, day, i);
+    const c = document.createElement('div'); c.className = 'offc r-' + item.rar;
+    const tag = document.createElement('span'); tag.className = 'offpct'; tag.textContent = `−${o.pct} %`; c.append(tag);
+    c.append(isCar ? vehThumb(item) : trailThumb(item));
+    const n = document.createElement('div'); n.className = 'offn'; n.textContent = item.name; c.append(n);
+    const rb = document.createElement('span'); rb.className = 'rb'; rb.style.background = RARITY[item.rar].col; rb.textContent = (isCar ? '🚗 ' : '💨 ') + RARITY[item.rar].name; c.append(rb);
+    const p = document.createElement('div'); p.className = 'offp';
+    p.innerHTML = `<s>${price(o.was)}</s> <b>${price(o.price)}</b> <span class="${isCar ? 'coin' : 'pcoin'}"></span>`; c.append(p);
+    const b = document.createElement('button'); b.className = 'gbtn'; b.style.fontSize = '18px';
+    const have = isCar ? store.coins : store.pink;
+    if (bought) { b.textContent = 'COMPRADO'; b.disabled = true; }
+    else if (owned) { b.textContent = isCar ? 'YA LO TIENES' : 'YA LA TIENES'; b.disabled = true; }
+    else { b.textContent = 'COMPRAR'; b.disabled = have < o.price; }
+    b.onclick = () => {
+      if (spinning || bought || owned || (isCar ? store.coins : store.pink) < o.price) return;
+      meta.markOffer(store, day, i);
+      if (isCar) { addCoins(-o.price); store.owned.push(o.id); store.veh = o.id; save(); missionEv('spend', o.price); }
+      else { addPink(-o.price); store.trOwned.push(o.id); setTrail(o.id, true); }
+      chime(); renderGarage(); toast(isCar ? `¡${item.name} es tuyo! Listo para correr` : `¡${item.name} es tuya! Puesta en ${VEH[store.veh].name}`);
+    };
+    c.append(b); box.append(c);
+  });
+}
+// ---------- exclusivos (diamantes): pinturas animadas, títulos y efectos de meta ----------
+function setCustField(k, val) {
+  const n = { ...(store.cust[store.veh] || {}) }; if (val === undefined) delete n[k]; else n[k] = val;
+  if (Object.keys(n).length) store.cust[store.veh] = n; else delete store.cust[store.veh];
+  save();
+}
+const FX_ICON = { confeti: '🎊', fuegos: '🎆', oro: '🪙', estrellas: '🌠', corazones: '💖', rayos: '⚡' };
+function vipSection(list) {
+  const h = document.createElement('div'); h.className = 'offhead';
+  h.innerHTML = `<span class="gcoin"></span> <b>EXCLUSIVOS</b><br><span class="muted">Se pagan con diamantes: los dan las 3 misiones del día, el 7.º día de racha, los cofres de nivel y el pase de temporada.</span>`;
+  list.append(h);
+  const row = (icon, name, desc, gems, state, onTap, swatch) => {
+    const c = document.createElement('div'); c.className = 'vipc' + (state === 'on' ? ' on' : '');
+    if (swatch) c.append(swatch); else { const i = document.createElement('div'); i.className = 'vipi'; i.textContent = icon; c.append(i); }
+    const t = document.createElement('div'); t.className = 'vipt'; t.innerHTML = `<b>${name}</b><br><span class="muted">${desc}</span>`; c.append(t);
+    const b = document.createElement('button'); b.className = state === 'buy' ? 'bbtn' : 'gbtn'; b.style.cssText = 'width:auto;padding:8px 12px 5px;font-size:15px;white-space:nowrap';
+    if (state === 'buy') { b.innerHTML = `${gems} <span class="gcoin"></span>`; b.disabled = store.gems < gems; }
+    else if (state === 'on') b.textContent = '✓ PUESTO';
+    else b.textContent = state;
+    b.onclick = onTap; c.append(b); list.append(c);
+  };
+  const buy = (g, ok) => { if (store.gems < g) return; addGems(-g); ok(); chime(); renderGarage(); };
+  bigHead(list, '🎨 PINTURAS ANIMADAS');
+  const sub = document.createElement('div'); sub.className = 'muted'; sub.style.margin = '2px 0 6px'; sub.textContent = `Se ponen en el vehículo en uso (${VEH[store.veh].name}) y, en 🎨 Personalizar, en cualquiera que tengas.`; list.append(sub);
+  const cur = (store.cust[store.veh] || {}).paint || '';
+  for (const p of PAINTS) {
+    const owned = store.paints.includes(p.id);
+    const sw = document.createElement('canvas'); sw.className = 'vipsw'; sw.width = 64; sw.height = 44; sw.dataset.paint = p.id;
+    row('', p.name, p.desc, p.gems, !owned ? 'buy' : cur === p.id ? 'on' : 'PONER',
+      () => { if (!owned) buy(p.gems, () => { store.paints.push(p.id); setCustField('paint', p.id); toast(`¡Pintura ${p.name} puesta en ${VEH[store.veh].name}!`); }); else { setCustField('paint', cur === p.id ? undefined : p.id); renderGarage(); } }, sw);
+  }
+  bigHead(list, '🏷️ TÍTULOS DE PERFIL');
+  for (const t of meta.TITLES) {
+    const owned = store.titles.includes(t.id);
+    row('🏷️', t.name, 'Sale bajo tu nombre en el perfil', t.gems, !owned ? 'buy' : store.title === t.id ? 'on' : 'USAR',
+      () => { if (!owned) buy(t.gems, () => { store.titles.push(t.id); store.title = t.id; save(); }); else { store.title = store.title === t.id ? undefined : t.id; save(); renderGarage(); } });
+  }
+  bigHead(list, '🎆 EFECTOS DE META');
+  for (const f of meta.FINFX) {
+    const owned = store.fx.includes(f.id);
+    row(FX_ICON[f.id] || '🎆', f.name, f.desc, f.gems, !owned ? 'buy' : store.fxOn === f.id ? 'on' : 'USAR',
+      () => { if (!owned) buy(f.gems, () => { store.fx.push(f.id); store.fxOn = f.id; save(); finishFx(f.id); }); else { store.fxOn = store.fxOn === f.id ? undefined : f.id; save(); renderGarage(); if (store.fxOn) finishFx(f.id); } });
+  }
+}
+// muestras animadas de las pinturas (se pintan en el bucle mientras la pestaña EXCLUSIVOS está abierta)
+function drawPaintSwatches(t) {
+  for (const cv of document.querySelectorAll('canvas.vipsw')) {
+    const x = cv.getContext('2d'); x.clearRect(0, 0, 64, 44);
+    x.save(); x.translate(32, 22); x.scale(1.5, 1.5); drawVehicle(x, { ...myVeh(), paint: cv.dataset.paint }, 0, 0, -Math.PI / 2 + 0.6, { tm: t }); x.restore();
+  }
+}
+// ---------- efecto al cruzar la meta (DOM, sobre la pantalla de resultados) ----------
+function finishFx(id) {
+  const old = document.getElementById('ffx'); if (old) old.remove();
+  const box = document.createElement('div'); box.id = 'ffx'; box.className = 'ffx ' + id;
+  const EM = { fuegos: ['🎆', '🎇', '✨'], oro: ['🪙'], estrellas: ['🌟', '⭐', '💫'], corazones: ['💖', '💗', '💘', '💕'], rayos: ['⚡'] };
+  const n = id === 'rayos' ? 10 : 36;
+  for (let i = 0; i < n; i++) {
+    const e = document.createElement('i');
+    e.style.left = `${Math.random() * 100}%`; e.style.animationDelay = `${Math.random() * (id === 'rayos' ? 1.4 : 0.9)}s`; e.style.animationDuration = `${1.3 + Math.random() * 1.2}s`;
+    if (id === 'confeti') { e.style.background = COLORS[i % COLORS.length]; e.style.width = e.style.height = `${6 + Math.random() * 8}px`; e.style.setProperty('--rx', `${Math.random() * 1080 - 540}deg`); }
+    else { e.textContent = (EM[id] || ['✨'])[i % (EM[id] || ['✨']).length]; e.style.fontSize = `${18 + Math.random() * 22}px`; }
+    box.append(e);
+  }
+  document.body.append(box);
+  setTimeout(() => box.remove(), 3200);
+}
+// ---------- misiones, racha y pase de temporada (panel) ----------
+let metaTab = 'mis';
+$('bMeta').onclick = () => { metaTab = 'mis'; showOnly('pMeta'); renderMeta(); };
+$('bMetaBack').onclick = () => openHome();
+for (const [id, t] of [['mtMis', 'mis'], ['mtStreak', 'streak'], ['mtPass', 'pass']]) $(id).onclick = () => { metaTab = t; renderMeta(); $('metaBody').scrollTop = 0; };
+function renderMeta() {
+  wallet();
+  for (const [id, t] of [['mtMis', 'mis'], ['mtStreak', 'streak'], ['mtPass', 'pass']]) $(id).classList.toggle('sel', metaTab === t);
+  const n = meta.passClaimable(store, day); $('mtPass').textContent = n ? `PASE (${n})` : 'PASE';
+  const box = $('metaBody'); box.textContent = '';
+  const el = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; box.append(d); return d; };
+  if (metaTab === 'mis') {
+    const s = Math.floor(msToMidnight() / 1000);
+    el('offhead', `📋 <b>MISIONES DE HOY</b><br><span class="muted">Se renuevan en ${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')} · las premian al momento</span>`);
+    const ms = meta.missionsFor(store, day);
+    for (const m of ms) {
+      const d = el('misc' + (m.done ? ' done' : ''), `<div class="mist"><b>${m.done ? '✅ ' : ''}${m.name}</b><span class="muted">${m.done ? 'Completada' : `${m.n}/${m.goal}`}</span></div><div class="bar"><i style="width:${(100 * Math.min(1, m.n / m.goal)).toFixed(0)}%"></i></div><div class="misr">${rewardText(m)}</div>`);
+    }
+    const all = store.mis.all;
+    el('misc' + (all ? ' done' : ''), `<div class="mist"><b>${all ? '🏅 ' : ''}Las 3 misiones</b><span class="muted">${all ? 'Completado' : `${ms.filter((m) => m.done).length}/3`}</span></div><div class="misr">${rewardText(meta.MIS_ALL)} &nbsp;· +20 puntos de pase</div>`);
+    el('muted center', 'Cada misión suma 10 puntos al pase de temporada.').style.marginTop = '10px';
+  } else if (metaTab === 'streak') {
+    const st = store.streak || { n: 0, last: '', best: 0 }, alive = meta.streakAlive(store, day), today = st.last === day;
+    const n = alive ? st.n : 0, k = n ? ((n - 1) % 7) + 1 : 0;
+    el('offhead', `🔥 <b>RACHA: ${n} DÍA${n === 1 ? '' : 'S'}</b><br><span class="muted">${today ? 'Hoy ya has contado. ¡Vuelve mañana para seguirla!' : alive ? 'Termina una carrera hoy para seguir la racha' : 'Termina una carrera hoy para empezar una racha'} · récord: ${st.best || 0}</span>`);
+    const g = document.createElement('div'); g.className = 'stgrid';
+    for (let i = 1; i <= 7; i++) {
+      const r = meta.streakDayReward(i), c = document.createElement('div');
+      c.className = 'std' + (i < k || (i === k && today) ? ' got' : '') + (i === (today ? k + 1 : k || 1) && !(today && k === 7) ? ' next' : '');
+      c.innerHTML = `<small>Día ${i}</small><b>${r.gold}</b><span class="coin"></span>${r.gems ? '<span class="gcoin"></span>' : ''}<small>+${r.pink} <span class="pcoin" style="width:10px;height:10px"></span></small>`;
+      g.append(c);
+    }
+    box.append(g);
+    el('muted center', 'El premio se da con la primera carrera terminada de cada día. El 7.º día vale el doble y da un diamante; después la racha sigue y vuelve a empezar la escalera sin perderse. Si faltas un día, vuelve al día 1.').style.marginTop = '10px';
+  } else {
+    const p = meta.passFor(store, day), lv = meta.passLevel(p), rest = p.pts - lv * meta.PASS_STEP;
+    el('offhead', `🎫 <b>PASE DE TEMPORADA · ${meta.seasonName(p.season).toUpperCase()}</b><br><span class="muted">Nivel ${lv}/${meta.PASS_LEVELS} · ${p.pts} puntos${lv < meta.PASS_LEVELS ? ` · ${rest}/${meta.PASS_STEP} para el siguiente` : ' · ¡completo!'}</span>`);
+    const bar = el('bar', `<i style="width:${lv >= meta.PASS_LEVELS ? 100 : rest}%"></i>`); bar.style.margin = '6px 0 10px';
+    el('muted', 'Puntos: 5 por carrera + 5 por nivel de medalla, 10 por misión (+20 las tres), 10 por día de racha. Todo gratis; la temporada cambia cada mes.').style.marginBottom = '8px';
+    for (let i = 1; i <= meta.PASS_LEVELS; i++) {
+      const d = meta.passRewardDef(i), got = p.claimed.includes(i), can = i <= lv && !got;
+      const what = d.leg ? '👑 Vehículo legendario' + (d.gems ? ` + ${d.gems} <span class="gcoin"></span>` : '') : d.car ? '🚗 Vehículo sorpresa' + (d.gold ? ` + ${d.gold} <span class="coin"></span>` : '') : d.trail ? '💨 Estela sorpresa' : rewardText(d);
+      const c = el('passl' + (got ? ' got' : can ? ' can' : ''), `<span class="plv">${i}</span><span class="plt">${what}</span>`);
+      const b = document.createElement('button'); b.className = can ? 'gbtn' : 'tag'; b.style.cssText = 'width:auto;padding:6px 12px 3px;font-size:14px';
+      b.textContent = got ? '✓' : can ? 'RECLAMAR' : '🔒'; b.disabled = !can;
+      b.onclick = () => {
+        const r = meta.claimPass(store, day, i, store.id); if (!r) return;
+        grant(r); chime(); renderMeta();
+        if (r.car != null || r.trail) message('🎫', `NIVEL ${i} DEL PASE`, `${r.car != null ? `🚗 <b>${VEH[r.car].name}</b> ya está en tu garaje` : ''}${r.trail ? `💨 Estela <b>${TR_MAP[r.trail].name}</b> ya es tuya` : ''}${rewardText(r) ? '<br>' + rewardText(r) : ''}`);
+        else toast(`Nivel ${i}: premio cobrado`);
+      };
+      c.append(b);
+    }
+  }
+}
 function updateGarageAction() {
   const btn = $('gAct'), sb = $('gSpin');
   $('gName').innerHTML = '';
@@ -1427,6 +1650,10 @@ function renderCust() {
   chips(`Extras (${xs.length} puestos · toca para poner o quitar)`, CUST_EXTRAS.map((n, i) => [i, n]).slice(1), (i) => xs.includes(i),
     (i) => { const n = xs.includes(i) ? xs.filter((q) => q !== i) : [...xs, i]; set('x', n.length ? n : undefined); });
   if (xs.includes(3)) swatches('neon', 'Color del neón', c.c2 || v.c2, CUST_COLORS);
+  // pintura animada (se compran con diamantes en EXCLUSIVOS)
+  chips(store.paints.length ? 'Pintura animada' : 'Pintura animada (cómpralas en EXCLUSIVOS)',
+    [['', 'Normal'], ...store.paints.filter((id) => PAINT_MAP[id]).map((id) => [id, PAINT_MAP[id].name])],
+    (p) => (c.paint || '') === p, (p) => set('paint', p || undefined));
   // estela: la original del vehículo o una de las compradas en la tienda (pestaña ESTELAS)
   chips(store.trOwned.length ? 'Estela (compra más en ESTELAS)' : 'Estela (cómpralas en la pestaña ESTELAS)',
     [['', 'Original'], ...store.trOwned.filter((id) => TR_MAP[id]).map((id) => [id, TR_MAP[id].name])],
@@ -1448,12 +1675,15 @@ $('gAct').onclick = () => {
   if (store.owned.includes(v.id)) { store.veh = v.id; save(); renderGarage(); toast(`${v.name} listo para correr`); return; }
   if (v.price > 0 && store.coins >= v.price) {
     addCoins(-v.price); store.owned.push(v.id); store.veh = v.id; save(); chime(); renderGarage(); toast(`¡${v.name} es tuyo!`);
+    missionEv('spend', v.price);
   }
 };
 // Ruletas (vehículos con oro, estelas con rosas): sale cualquier cosa que no tengas.
 // Primero se elige la rareza con estas probabilidades (entre las que te queden por conseguir,
 // repartiendo lo que sobre) y luego una al azar de esa rareza. Legendario: siempre 1 %.
 const TIER_P = { comun: 45, especial: 25, super: 15, epico: 9, mitico: 5, legend: 1 };
+let spinPend = [];   // misiones avanzadas durante una ruleta: se avisan al acabar la animación
+function spinMissions() { const l = spinPend; spinPend = []; for (const r of l) applyMissions(r, null); }
 function tierProbs(pool) {
   const left = RAR_ORDER.filter((r) => pool.some((v) => v.rar === r)), P = {};
   const others = left.filter((r) => r !== 'legend'), sum = others.reduce((a, r) => a + TIER_P[r], 0);
@@ -1477,8 +1707,9 @@ $('gSpin').onclick = () => {
   const cost = isTr ? SPIN_TR : SPIN;
   if ((isTr ? store.pink : store.coins) < cost) { toast(isTr ? `Necesitas ${price(cost)} monedas rosas para la ruleta de estelas` : `Necesitas ${price(cost)} monedas para la ruleta`); return; }
   audioInit();
-  if (isTr) addPink(-cost); else addCoins(-cost);
-  spinning = true; $('gCoins').textContent = store.coins; $('gPink').textContent = store.pink;
+  if (isTr) addPink(-cost); else { addCoins(-cost); spinPend.push(meta.missionEvent(store, day, 'spend', cost)); }
+  spinPend.push(meta.missionEvent(store, day, 'spin'));   // las misiones se avisan al terminar la animación (finish)
+  spinning = true; wallet();
   const P = tierProbs(pool);
   const win = pickW(pool), pct = spinPct(pool, win);
   // el premio se guarda ya, por si se cierra la página a media animación
@@ -1541,6 +1772,7 @@ $('gSpin').onclick = () => {
     box.classList.add('hide');
     spinning = false;
     const pc = pct < 1 ? pct.toFixed(2) : pct.toFixed(1);
+    spinMissions();
     if (isTr) {
       tSel = win.id; selKind = 'tr'; renderGarage();
       message('🎉', '¡NUEVA ESTELA!', `<b>${win.name}</b><br><span class="muted">${TR_CATS.find((c) => c.id === win.cat).name} · ${RARITY[win.rar].name} · probabilidad ${pc} %<br>Puesta en ${VEH[store.veh].name}</span>`);
@@ -1557,6 +1789,7 @@ $('gSpin').onclick = () => {
 const pv = $('gPrev'), pctx = pv.getContext('2d');
 let pvLast = 0, pvKey = '';
 function drawPreview(t) {
+  if (gTab === 'offer' || gTab === 'vip') return;
   const w = pv.clientWidth, h = pv.clientHeight;
   if (pv.width !== Math.round(w * dpr)) { pv.width = Math.round(w * dpr); pv.height = Math.round(h * dpr); }
   pctx.setTransform(dpr, 0, 0, dpr, 0, 0); pctx.clearRect(0, 0, w, h);
