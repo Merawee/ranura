@@ -82,6 +82,7 @@ img.av{border-radius:50%;display:block}
 .rbtn .dot{position:absolute;top:-4px;right:-4px;width:16px;height:16px;border-radius:50%;background:var(--red);border:2px solid #fff}
 #homeBot{padding:8px 10px calc(var(--safe-b) + 10px);background:linear-gradient(transparent,rgba(5,20,50,.55) 40%)}
 #myInfo{text-align:center;font-size:14px;margin-bottom:6px;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+#myTries{text-align:center;font-size:13px;margin:-3px 0 6px;opacity:.85;text-shadow:0 1px 3px rgba(0,0,0,.7)}
 .gbtn{display:block;width:100%;padding:12px 0 9px;font-size:26px;letter-spacing:.06em;border-radius:16px;background:linear-gradient(#47e065,#22b23f);box-shadow:0 5px 0 #157a2b;text-shadow:0 2px 0 rgba(0,0,0,.25)}
 .gbtn:active,.bbtn:active,.rbtn:active{transform:translateY(3px);box-shadow:0 2px 0 #157a2b}
 .bbtn{display:block;width:100%;padding:10px 0 7px;font-size:20px;letter-spacing:.04em;border-radius:14px;background:linear-gradient(#2a79ee,#1550b5);box-shadow:0 4px 0 #0c3478}
@@ -241,6 +242,7 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
   </div>
   <div id="homeBot">
     <div id="myInfo"></div>
+    <div id="myTries"></div>
     <button class="gbtn" id="bRace">CORRER</button>
   </div>
 </div>
@@ -315,7 +317,7 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
       <div class="tro"><div class="mico m2">🏆</div><b id="cup2">0</b>2.º puesto</div>
       <div class="tro"><div class="mico m1">🏆</div><b id="cup3">0</b>3.er puesto</div>
     </div>
-    <div class="stats"><div><small>INTENTOS</small><b id="sRaces">0</b></div><div><small>GARAJE</small><b id="sGarage">0</b></div>
+    <div class="stats"><div><small>% DE MARICONA</small><b id="sRaces">0</b></div><div><small>GARAJE</small><b id="sGarage">0</b></div>
       <div><small>SEMANAS GANADAS</small><b id="sWeeks">0</b></div><div><small>LEGENDARIOS</small><b id="sLegs">0</b></div></div>
     <div class="muted">Tus últimos días</div>
     <div class="hist" id="pHist"></div>
@@ -384,6 +386,6 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 </div>
 
 <div id="toast"></div>
-<script type="module" src="js/main.js?v=20261204n"></script>
+<script type="module" src="js/main.js?v=20261204p"></script>
 </body>
 </html>

@@ -51,7 +51,7 @@ const me = () => ({ id: store.id, secret: store.secret });
 // ---------- cuenta en la nube ----------
 // Se entra con solo el nombre (decisión del usuario). El progreso viaja en saves.data con un
 // número de revisión: si otro dispositivo guardó antes, se mezclan las dos copias.
-const SYNC = ['name', 'avatar', 'veh', 'owned', 'coins', 'xp', 'races', 'pb', 'hist', 'meds', 'cups', 'giftAt', 'weeks', 'weekWins', 'cust', 'fav', 'at'];
+const SYNC = ['name', 'avatar', 'veh', 'owned', 'coins', 'xp', 'races', 'pb', 'hist', 'meds', 'cups', 'giftAt', 'weeks', 'weekWins', 'cust', 'fav', 'tries', 'at'];
 function snapshot() {
   const d = {};
   for (const k of SYNC) if (store[k] !== undefined) d[k] = store[k];
@@ -65,6 +65,8 @@ function snapshot() {
 function mergeSave(a, b) {
   const n = (b.at || 0) > (a.at || 0) ? b : a, m = { ...a };
   for (const k of ['name', 'avatar', 'veh', 'coins', 'cust', 'fav']) if (n[k] !== undefined) m[k] = n[k];
+  m.tries = {};
+  for (const o of [b.tries || {}, a.tries || {}]) for (const [k, v] of Object.entries(o)) m.tries[k] = Math.max(m.tries[k] | 0, v | 0);
   m.owned = [...new Set([...(a.owned || []), ...(b.owned || [])])];
   for (const k of ['xp', 'races', 'weekWins', 'giftAt', 'at']) m[k] = Math.max(a[k] || 0, b[k] || 0);
   for (const k of ['meds', 'cups']) m[k] = [0, 1, 2].map((i) => Math.max((a[k] || [])[i] || 0, (b[k] || [])[i] || 0));
@@ -256,7 +258,9 @@ function startRace() {
   ticks = 0; countT = 0; lapTimes = []; ghostRec = []; finishTime = 0; acc = 0; lights = 0;
   trails.clear(); skids.length = 0;
   state = 'count';
-  store.races++; save();
+  store.races++;
+  store.tries = { [TR.id]: ((store.tries || {})[TR.id] | 0) + 1 };   // intentos del mapa de hoy; se reinicia con cada mapa
+  save();
   $('hLap').textContent = `VUELTA 1/${LAPS}`; $('hTime').textContent = '00.00'; $('hDelta').textContent = '';
   const h = $('hint'); h.classList.toggle('hide', store.races > 3); h.style.opacity = 1;
   if (!rival || rival.auto) { pickDefaultRival(); loadBoard(TR.id); }
@@ -614,7 +618,7 @@ function render(alpha, dt) {
     if (state !== 'done') for (const x of gs) {
       const q = ghostAt(x.g, t) || (t > 0 ? null : { s: 0, d: x.g[0]?.[1] || 0, v: 0, dd: 0 });
       if (!q) continue;
-      ents.push({ key: x.key, veh: VEH[x.car] || VEH[0], p: pose(q.s, q.d, q.dd, q.v, 0, 0), v: q.v, drift: 0, on: true, br: onBridge(T, q.s), alpha: 0.45, label: x.name, ghost: true });
+      ents.push({ key: x.key, veh: VEH[x.car] || VEH[0], p: pose(q.s, q.d, q.dd, q.v, 0, 0), v: q.v, drift: 0, on: true, br: onBridge(T, q.s), alpha: 0.25, label: x.name, ghost: true });
     }
     if (car.crash > 0) {
       const k = 1 - car.crash / 1.0;
@@ -654,8 +658,10 @@ function render(alpha, dt) {
     if (!e.label) continue;
     const x = (e.p.x * S + ox) / dpr, y = (e.p.y * S + oy) / dpr - 22;
     const w = ctx.measureText(e.label).width + 12;
+    ctx.globalAlpha = e.ghost ? 0.4 : 1;
     ctx.fillStyle = 'rgba(10,30,70,.6)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - 12, w, 17, 8) : ctx.rect(x - w / 2, y - 12, w, 17); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.fillText(e.label, x, y + 1);
+    ctx.globalAlpha = 1;
   }
 }
 
@@ -750,9 +756,17 @@ function refreshHome() {
   $('meAv').src = avatarURL(store.avatar);
   const p = pb(), h = store.hist[TR.id];
   $('myInfo').textContent = p ? `Tu mejor: ${fmt(p.ms / 1000)} · ${MEDAL[h?.medal || 1]}${h?.rank ? ` · Puesto ${h.rank} de ${h.total}` : ''}` : mapFacts(T);
+  const nt = (store.tries || {})[TR.id] | 0;
+  $('myTries').textContent = `Intentos hoy: ${nt}`;
   updateClock();
   renderBubbles();
   loadBoard(TR.id);
+}
+// % de maricona: fijo para cada jugador (según su id), de 1 a 100
+function maricona(id) {
+  let h = 2166136261;
+  for (const c of String(id)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return ((h >>> 0) % 100) + 1;
 }
 const mapFacts = (t) => `${Math.round(t.L / 10) * 10} m por vuelta · ${t.bridges.length ? t.bridges.length + (t.bridges.length > 1 ? ' puentes' : ' puente') : 'sin cruces'}`;
 // pestañas de días en la tabla: hoy y los anteriores
@@ -878,7 +892,7 @@ async function loadProfile(r) {
   } else $('rvFav').textContent = '☆ Sin coche favorito';
   const st = $('rvStats'); st.textContent = '';
   const legs = owned.filter((i) => VEH[i] && VEH[i].leg).length;
-  for (const [t, val] of [['NIVEL', levelInfo(p.xp | 0).lv], ['INTENTOS', p.races | 0], ['DÍAS', p.days | 0],
+  for (const [t, val] of [['NIVEL', levelInfo(p.xp | 0).lv], ['% DE MARICONA', maricona(id) + '%'], ['DÍAS', p.days | 0],
     ['🏆 1.º', cups[0] | 0], ['🏆 2.º', cups[1] | 0], ['🏆 3.º', cups[2] | 0],
     ['SEMANAS', p.weekWins | 0], ['GARAJE', `${owned.length}/${VEH.length}`], ['LEGEND.', `${legs}/${LEGS.length}`]]) {
     const d = document.createElement('div'); const sm = document.createElement('small'); sm.textContent = t; const b = document.createElement('b'); b.textContent = val; d.append(sm, b); st.append(d);
@@ -1147,7 +1161,7 @@ function openProfile() {
   $('pLevel').textContent = `Nivel ${li.lv} · ${li.rest} / ${li.need} XP · ${store.xp} XP en total`;
   $('pBar').style.width = (100 * li.rest / li.need).toFixed(1) + '%';
   for (let i = 0; i < 3; i++) { $('cup' + (i + 1)).textContent = store.cups[i]; }
-  $('sRaces').textContent = store.races; $('sGarage').textContent = `${store.owned.length} / ${VEH.length}`;
+  $('sRaces').textContent = maricona(store.id) + '%'; $('sGarage').textContent = `${store.owned.length} / ${VEH.length}`;
   $('sWeeks').textContent = store.weekWins; $('sLegs').textContent = `${LEGS.filter((v) => store.owned.includes(v.id)).length} / ${LEGS.length}`;
   const hs = $('pHist'); hs.textContent = '';
   const ent = Object.values(store.hist).filter((h) => h.day).sort((a, b) => (a.day < b.day ? 1 : -1)).slice(0, 14);
