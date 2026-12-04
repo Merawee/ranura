@@ -956,7 +956,7 @@ let giftOpen = false;
 $('bGift').onclick = () => {
   fixGift();
   const g = store.giftAt - Date.now();
-  if (g > 0) { toast(`Próximo regalo en ${Math.floor(g / 3600000)} h ${Math.floor(g / 60000) % 60} min`); return; }
+  if (g > 0) { toast(`Próximo puto regalo en ${Math.floor(g / 3600000)} h ${Math.floor(g / 60000) % 60} min`); return; }
   audioInit();
   giftOpen = false;
   $('giftBox').textContent = '🎁'; $('giftBox').className = 'giftbox';
