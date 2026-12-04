@@ -749,6 +749,7 @@ function fmt(t) {
 
 // ---------- fantasmas ----------
 function ghostAt(g, t) {
+  if (!Array.isArray(g)) return null;
   if (t < 0) t = 0;
   const u = t * 30, i = Math.floor(u);
   if (i >= g.length - 1) return null;
@@ -903,7 +904,8 @@ function render(alpha, dt) {
     const mine = pb();
     if (rival && rival.ghost) gs.push({ g: rival.ghost, name: rival.name, car: rival.car, key: 'rival' });
     // solo el fantasma del líder; el récord personal solo sale si no hay otro rival
-    if (mine && !(rival && rival.ghost)) gs.push({ g: mine.ghost, name: 'Tu récord', car: store.veh, key: 'pb' });
+    // (en Supervivencia el récord son solo metros, sin fantasma: 2026-12-04, se quedaba congelado al repetir)
+    if (mine && Array.isArray(mine.ghost) && !(rival && rival.ghost)) gs.push({ g: mine.ghost, name: 'Tu récord', car: store.veh, key: 'pb' });
     if (state !== 'done') for (const x of gs) {
       const q = ghostAt(x.g, t) || (t > 0 ? null : { s: 0, d: x.g[0]?.[1] || 0, v: 0, dd: 0 });
       if (!q) continue;
@@ -1055,8 +1057,8 @@ function frame(now) {
     watchT += dt;
     if (watchT > ghostDur(watchG.ghost) + 1.2) { state = 'menu'; openHome(); }
   }
-  render(state === 'race' || state === 'menu' ? acc / STEP : 1, dt);
-  hud();
+  // un error al dibujar no debe parar el bucle (si no, el juego se queda congelado y no cambia de pantalla)
+  try { render(state === 'race' || state === 'menu' ? acc / STEP : 1, dt); hud(); } catch (e) { console.error(e); }
   engine(state === 'menu' ? 0 : car.v, throttle, state === 'race' || state === 'count');
   if (!$('pGarage').classList.contains('hide')) { drawPreview(now / 1000); if (gTab === 'vip') drawPaintSwatches(now / 1000); }
   requestAnimationFrame(frame);
