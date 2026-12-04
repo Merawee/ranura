@@ -28,15 +28,17 @@ export function twistText(d) {
 }
 // estrellas de un resultado (0 = fallado)
 export const starsFor = (time, th2, th3) => (time <= th3 ? 3 : time <= th2 ? 2 : 1);
-// premio por estrellas nuevas en un nivel: 5 de oro por estrella (con los 5 de cada carrera, como mucho 20
-// por nivel: pedido del usuario 2026-12-04, antes 15 por estrella); la 1.ª vez de 3 estrellas, 10 rosas;
+// premio por estrellas nuevas en un nivel: 3/6/10 de oro acumulado por 1/2/3 estrellas (con los 5 de cada carrera,
+// como mucho 15 por nivel: pedido del usuario 2026-12-04); la 1.ª vez de 3 estrellas, 10 rosas;
 // al completar por primera vez un nivel múltiplo de 10 (fin de capítulo), 200 de oro y 1 diamante
+const STAR_GOLD = [0, 3, 6, 10];
+export const CH_GOLD = 100;   // fin de capítulo: 100 de oro, sin diamante (usuario, 2026-12-04; antes 200 + 1 💎)
 export function storyReward(n, prev, now) {
   const r = { gold: 0, pink: 0, gems: 0 };
   if (now <= prev) return r;
-  r.gold = (now - prev) * 5;
+  r.gold = STAR_GOLD[now] - STAR_GOLD[prev];
   if (now === 3) r.pink += 10;
-  if (prev === 0 && n % PER_CH === 0) { r.gold += 200; r.gems += 1; }
+  if (prev === 0 && n % PER_CH === 0) { r.gold += CH_GOLD; r.ch = true; }
   return r;
 }
 export const unlocked = (st, n) => n === 1 || (st.s[n - 1] | 0) > 0;

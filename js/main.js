@@ -1,6 +1,6 @@
 import { buildTrack, buildSurvival, worldAt, onBridge, W } from './track.js?v=20261206a';
 import { STEP, LAPS, P as PHYS, newCar, step, makeBot, simulateBot, brakeBudget } from './physics.js?v=20261206c';
-import * as story from './story.js?v=20261206g';
+import * as story from './story.js?v=20261206i';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js?v=20261206a';
 import { VEH, CATS, FREE, LEGS, RARITY, RAR_ORDER, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, CUST_COLORS, CUST_EXTRAS, CUST_TIRES, CUST_GLASS, CUST_TRAILS, customVeh, wheeled, PAINTS, PAINT_MAP } from './vehicles.js?v=20261204e';
 import * as net from './net.js?v=20261206d';
@@ -565,7 +565,7 @@ async function finishMode() {
       if (stars > prevStars) store.story.s[n] = stars;
       if (!store.story.t[n] || ms < store.story.t[n]) store.story.t[n] = ms;
       if (!storyGhost[n] || ms < storyGhost[n].ms) storyGhost[n] = { ms, ghost: ghostRec };
-      if (rw.gems) lines.push(`📖 ¡Capítulo ${n / story.PER_CH} completado! ${rewardText({ gold: 200, gems: rw.gems })}`);
+      if (rw.ch) lines.push(`📖 ¡Capítulo ${n / story.PER_CH} completado! ${rewardText({ gold: story.CH_GOLD })}`);
     }
   }
   const lvBefore = levelInfo(store.xp).lv;
