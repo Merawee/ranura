@@ -431,6 +431,14 @@ function addPink(n) { store.pink = Math.max(0, store.pink + n); save(); wallet()
 function addGems(n) { store.gems = Math.max(0, (store.gems | 0) + n); save(); wallet(); }
 // texto de un premio {gold, pink, gems}
 const rewardText = (o) => [o.gold ? `+${o.gold} <span class="coin"></span>` : '', o.pink ? `+${o.pink} <span class="pcoin"></span>` : '', o.gems ? `+${o.gems} <span class="gcoin"></span>` : ''].filter(Boolean).join(' &nbsp;');
+// Puntos del pase por carrera (pedido del usuario 2026-12-04): solo +10 si ganas y +15 si terminas sin salirte nunca.
+const PASS_WIN = 10, PASS_CLEAN = 15;
+function passLines(won, clean, lines) {
+  const pts = (won ? PASS_WIN : 0) + (clean ? PASS_CLEAN : 0);
+  if (!pts) return;
+  grant({ pts });
+  lines.push(`🎫 Pase de temporada: +${pts} puntos (${[won && `${PASS_WIN} por ganar`, clean && `${PASS_CLEAN} por no salirte`].filter(Boolean).join(' + ')})`);
+}
 // aplica un premio {gold, pink, gems, pts} (pts = puntos del pase de temporada)
 function grant(o) {
   if (o.gold) store.coins += o.gold; if (o.pink) store.pink += o.pink; if (o.gems) store.gems = (store.gems | 0) + o.gems;
@@ -483,7 +491,8 @@ async function finish() {
     for (const [e, n] of ev) applyMissions(meta.missionEvent(store, day, e, n), lines);
     const st = meta.touchStreak(store, day);
     if (st) { grant(st.reward); lines.push(`🔥 Racha: día ${st.n}${st.k === 7 ? ' · ¡semana completa, premio doble!' : ''} · ${rewardText(st.reward)}${st.lost ? `<br><span class="muted">Se perdió la racha anterior de ${st.lost} días</span>` : ''}`); }
-    const pts = isDuel ? 15 : 5 + medal * 5; grant({ pts }); lines.push(`🎫 Pase de temporada: +${pts} puntos${!isDuel && medal ? ` (5 por carrera + ${medal * 5} por medalla de ${MEDAL[medal].toLowerCase()})` : ''}`);
+    // pase: 10 por ganar al fantasma con el que corres y 15 por no salirte nunca (los duelos ganados dan sus 10 al resolverse)
+    passLines(!isDuel && time < ghostTarget() / 1000, !car.crashes, lines);
   }
   $('rExtra').innerHTML = lines.map((l) => `<div>${l}</div>`).join('');
 
@@ -570,7 +579,7 @@ async function finishMode() {
     for (const [e, n] of ev) if (n > 0) applyMissions(meta.missionEvent(store, day, e, n), lines);
     const st = meta.touchStreak(store, day);
     if (st) { grant(st.reward); lines.push(`🔥 Racha: día ${st.n}${st.k === 7 ? ' · ¡semana completa, premio doble!' : ''} · ${rewardText(st.reward)}${st.lost ? `<br><span class="muted">Se perdió la racha anterior de ${st.lost} días</span>` : ''}`); }
-    const pts = 5 + (sto ? stars * 5 : surv ? Math.min(15, Math.floor(dist / 1000) * 2) : 5); grant({ pts }); lines.push(`🎫 Pase de temporada: +${pts} puntos`);
+    passLines(sto ? !failed : brk && time < ghostTarget() / 1000, !surv && !car.crashes, lines);
   }
   $('rExtra').innerHTML = lines.map((l) => `<div>${l}</div>`).join('');
   $('rHead').textContent = surv ? '♾️ SUPERVIVENCIA' : brk ? '🛑 FRENO PROHIBIDO' : `📖 NIVEL ${TR.level}${failed ? ' · FALLADO' : ''}`;
@@ -2048,7 +2057,7 @@ function renderMeta() {
     const p = meta.passFor(store, day), lv = meta.passLevel(p), rest = p.pts - lv * meta.PASS_STEP;
     el('offhead', `🎫 <b>PASE DE TEMPORADA · ${meta.seasonName(p.season).toUpperCase()}</b><br><span class="muted">Nivel ${lv}/${meta.PASS_LEVELS} · ${p.pts} puntos${lv < meta.PASS_LEVELS ? ` · ${rest}/${meta.PASS_STEP} para el siguiente` : ' · ¡completo!'}</span>`);
     const bar = el('bar', `<i style="width:${lv >= meta.PASS_LEVELS ? 100 : (100 * rest / meta.PASS_STEP).toFixed(1)}%"></i>`); bar.style.margin = '6px 0 10px';
-    el('muted', 'Puntos por carrera: 5, más 5 por cada nivel de medalla (bronce 10, plata 15, oro 20). 10 por misión (+20 las tres), 10 por día de racha. Todo gratis; la temporada cambia cada mes.').style.marginBottom = '8px';
+    el('muted', 'Puntos por carrera: 10 si ganas al rival y 15 si terminas sin salirte ni una vez (las dos cosas: 25). 10 por misión (+20 las tres), 10 por día de racha. Todo gratis; la temporada cambia cada mes.').style.marginBottom = '8px';
     for (let i = 1; i <= meta.PASS_LEVELS; i++) {
       const d = meta.passRewardDef(i), got = p.claimed.includes(i), can = i <= lv && !got;
       const what = d.leg ? '👑 Vehículo legendario' + (d.gems ? ` + ${d.gems} <span class="gcoin"></span>` : '') : d.car ? '🚗 Vehículo sorpresa' + (d.gold ? ` + ${d.gold} <span class="coin"></span>` : '') : d.trail ? '💨 Estela sorpresa' : rewardText(d);
@@ -2339,7 +2348,7 @@ async function duelSettle(mine) {
     d.seen = true;
     if (d.status === 'expired') { if (d.bet) { addCoins(d.bet); } message('⌛', 'DUELO CADUCADO', `Nadie aceptó tu duelo en 48 h.${d.bet ? `<br>Te devolvemos la apuesta: ${rewardText({ gold: d.bet })}` : ''}`); continue; }
     if (d.draw) { store.duelS.d++; if (d.bet) addCoins(d.bet); save(); message('🤝', 'EMPATE EN EL DUELO', `${d.rival} ha hecho exactamente tu tiempo (${fmt(d.time / 1000)}).${d.bet ? `<br>Apuesta devuelta: ${rewardText({ gold: d.bet })}` : ''}`); }
-    else if (d.won) { store.duelS.w++; grant({ gold: d.bet * 2, pts: 20 }); chime(); message('⚔️', '¡DUELO GANADO!', `${d.rival} no ha podido con tu ${fmtVs(d.time, d.rivalTime)} (hizo ${fmtVs(d.rivalTime, d.time)}).${d.bet ? `<br>${rewardText({ gold: d.bet * 2 })}` : ''}<br><span class="muted">+20 puntos de pase</span>`); }
+    else if (d.won) { store.duelS.w++; grant({ gold: d.bet * 2, pts: PASS_WIN }); chime(); message('⚔️', '¡DUELO GANADO!', `${d.rival} no ha podido con tu ${fmtVs(d.time, d.rivalTime)} (hizo ${fmtVs(d.rivalTime, d.time)}).${d.bet ? `<br>${rewardText({ gold: d.bet * 2 })}` : ''}<br><span class="muted">+${PASS_WIN} puntos de pase</span>`); }
     else { store.duelS.l++; save(); message('💀', 'DUELO PERDIDO', `${d.rival} ha batido tu ${fmtVs(d.time, d.rivalTime)} con ${fmtVs(d.rivalTime, d.time)}.${d.bet ? `<br>Pierdes la apuesta de ${d.bet}` : ''}`); }
   }
 }
@@ -2449,7 +2458,7 @@ async function duelAfterRace(ms) {
       const r = await net.duelFinish(me(), d.id, ms, ghostRec, store.veh, store.avatar); setDuelLive(null);
       if (!r || !r.ok) { if (d.bet) addCoins(d.bet); place.textContent = 'El duelo ya no era válido: apuesta devuelta'; }
       else if (r.draw) { store.duelS.d++; if (d.bet) addCoins(d.bet); save(); place.textContent = `🤝 Empate con ${d.a.name}: mismo tiempo${d.bet ? ' · apuesta devuelta' : ''}`; }
-      else if (r.won) { store.duelS.w++; grant({ gold: d.bet * 2, pts: 20 }); chime(); place.innerHTML = `⚔️ ¡HAS GANADO EL DUELO a ${d.a.name}! ${d.bet ? rewardText({ gold: d.bet * 2 }) : ''} · +20 puntos de pase`; }
+      else if (r.won) { store.duelS.w++; grant({ gold: d.bet * 2, pts: PASS_WIN }); chime(); place.innerHTML = `⚔️ ¡HAS GANADO EL DUELO a ${d.a.name}! ${d.bet ? rewardText({ gold: d.bet * 2 }) : ''} · +${PASS_WIN} puntos de pase`; }
       else { store.duelS.l++; save(); place.textContent = `💀 Has perdido el duelo: ${d.a.name} hizo ${fmtVs(d.a.time, ms)}${d.bet ? ` · pierdes ${d.bet}` : ''}`; }
     }
   } catch { store.duelLive = { id: d.id, bet: d.bet, role: d.role }; save(); place.textContent = 'Sin conexión: el duelo no cuenta; la apuesta se devolverá al recuperar la conexión'; duelRecover(); }
