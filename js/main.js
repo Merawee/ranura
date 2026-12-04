@@ -757,7 +757,7 @@ function refreshHome() {
   const p = pb(), h = store.hist[TR.id];
   $('myInfo').textContent = p ? `Tu mejor: ${fmt(p.ms / 1000)} · ${MEDAL[h?.medal || 1]}${h?.rank ? ` · Puesto ${h.rank} de ${h.total}` : ''}` : mapFacts(T);
   const nt = (store.tries || {})[TR.id] | 0;
-  $('myTries').textContent = `Intentos hoy: ${nt}`;
+  $('myTries').textContent = `Intentos totales: ${nt}`;
   updateClock();
   renderBubbles();
   loadBoard(TR.id);
