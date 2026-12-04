@@ -42,7 +42,7 @@ function fixStore() {
   delete store.map; delete store.mode;
 }
 fixStore();
-const GIFT_H = 4, SPIN = 500;         // regalo cada 4 h; ruleta de vehículos (monedas de oro)
+const GIFT_H = 2, SPIN = 500;         // regalo cada 2 h (desde el 2026-12-04; antes 4 h); ruleta de vehículos (monedas de oro)
 const SPIN_TR = 200, GIFT_PINK = 75, RACE_PINK = 2;   // ruleta de estelas (rosas), regalo y carrera en rosas
 const WPTS = [5, 3, 2, 1, 0];          // puntos de liga por puesto del día (1.º–5.º)
 const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch {} };
@@ -57,7 +57,7 @@ const me = () => ({ id: store.id, secret: store.secret });
 // ---------- cuenta en la nube ----------
 // Se entra con solo el nombre (decisión del usuario). El progreso viaja en saves.data con un
 // número de revisión: si otro dispositivo guardó antes, se mezclan las dos copias.
-const SYNC = ['name', 'avatar', 'veh', 'owned', 'coins', 'xp', 'races', 'pb', 'hist', 'meds', 'cups', 'giftAt', 'weeks', 'weekWins', 'cust', 'fav', 'tries', 'pink', 'trOwned', 'at'];
+const SYNC = ['name', 'avatar', 'veh', 'owned', 'coins', 'xp', 'races', 'pb', 'hist', 'meds', 'cups', 'giftAt', 'giftV', 'weeks', 'weekWins', 'cust', 'fav', 'tries', 'pink', 'trOwned', 'at'];
 function snapshot() {
   const d = {};
   for (const k of SYNC) if (store[k] !== undefined) d[k] = store[k];
@@ -75,7 +75,7 @@ function mergeSave(a, b) {
   for (const o of [b.tries || {}, a.tries || {}]) for (const [k, v] of Object.entries(o)) m.tries[k] = Math.max(m.tries[k] | 0, v | 0);
   m.owned = [...new Set([...(a.owned || []), ...(b.owned || [])])];
   m.trOwned = [...new Set([...(a.trOwned || []), ...(b.trOwned || [])])];
-  for (const k of ['xp', 'races', 'weekWins', 'giftAt', 'at']) m[k] = Math.max(a[k] || 0, b[k] || 0);
+  for (const k of ['xp', 'races', 'weekWins', 'giftAt', 'giftV', 'at']) m[k] = Math.max(a[k] || 0, b[k] || 0);
   for (const k of ['meds', 'cups']) m[k] = [0, 1, 2].map((i) => Math.max((a[k] || [])[i] || 0, (b[k] || [])[i] || 0));
   m.pb = { ...(b.pb || {}) };
   for (const [k, p] of Object.entries(a.pb || {})) { const q = m.pb[k]; if (!q || p.ms < q.ms || (p.ms === q.ms && p.ghost && !q.ghost)) m.pb[k] = p; }
@@ -796,7 +796,12 @@ function renderDayChips(box, sel, onPick) {
   }
 }
 // las esperas que quedaban de cuando el regalo era cada 8 h se acortan a 4 h
-function fixGift() { const m = Date.now() + GIFT_H * 3600 * 1000; if (store.giftAt > m) { store.giftAt = m; saveLocal(); } }
+// 2026-12-04, a petición del usuario: al pasar a cada 2 h, el siguiente regalo de todos se puede abrir ya.
+// giftV = 2 marca que el último regalo se abrió con la regla nueva; hasta entonces, cualquier espera se borra.
+function fixGift() {
+  if ((store.giftV | 0) < 2 && store.giftAt > Date.now()) { store.giftAt = 0; saveLocal(); }
+  const m = Date.now() + GIFT_H * 3600 * 1000; if (store.giftAt > m) { store.giftAt = m; saveLocal(); }
+}
 function updateClock() {
   const s = Math.floor(msToMidnight() / 1000);
   $('tourClock').textContent = `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -945,7 +950,7 @@ $('hRestart').onclick = () => { if (state === 'watch') { watchT = -0.6; trails.c
 $('bAgain').onclick = () => startRace();
 $('bCont').onclick = () => openHome();
 
-// regalo (cada 4 h, 2026-12-04): se abre una pantalla con la caja y «REGALO PARA GAY» encima;
+// regalo (cada 2 h desde el 2026-12-04; antes 4 h): se abre una pantalla con la caja y «REGALO PARA GAY» encima;
 // al tocarla se abre y da 150 monedas de oro y 75 rosas (estelas)
 let giftOpen = false;
 $('bGift').onclick = () => {
@@ -966,7 +971,7 @@ $('giftBox').onclick = () => {
   giftOpen = true;
   const n = 150;
   // el premio se guarda ya, antes de la animación
-  store.giftAt = Date.now() + GIFT_H * 3600 * 1000; store.coins += n; store.pink += GIFT_PINK; save();
+  store.giftAt = Date.now() + GIFT_H * 3600 * 1000; store.giftV = 2; store.coins += n; store.pink += GIFT_PINK; save();
   $('coins').textContent = store.coins; $('pinks').textContent = store.pink; updateClock();
   $('giftHint').classList.add('hide'); $('giftBox').classList.add('shake');
   [0, 140, 280, 420].forEach((d, i) => setTimeout(() => beep(480 + i * 110, 0.06, 0.08, 'triangle'), d));
