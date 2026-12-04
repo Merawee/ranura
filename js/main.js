@@ -1,9 +1,9 @@
 import { buildTrack, buildSurvival, worldAt, onBridge, W } from './track.js?v=20261206a';
-import { STEP, LAPS, P as PHYS, newCar, step, makeBot, simulateBot, brakeBudget } from './physics.js?v=20261206a';
+import { STEP, LAPS, P as PHYS, newCar, step, makeBot, simulateBot, brakeBudget } from './physics.js?v=20261206c';
 import * as story from './story.js?v=20261206a';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js?v=20261206a';
 import { VEH, CATS, FREE, LEGS, RARITY, RAR_ORDER, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, CUST_COLORS, CUST_EXTRAS, CUST_TIRES, CUST_GLASS, CUST_TRAILS, customVeh, wheeled, PAINTS, PAINT_MAP } from './vehicles.js?v=20261204e';
-import * as net from './net.js?v=20261206a';
+import * as net from './net.js?v=20261206d';
 import { TRAILS, TR_MAP, TR_CATS, LEGACY_TR, trailSim, trailDraw } from './trails.js?v=20261204a';
 import * as meta from './meta.js?v=20261206b';
 import { ROBOTS } from './robots.js?v=20261203q';
@@ -156,12 +156,12 @@ async function syncCloud() {
     if (!r.data || store.dirty) await pushSave();
   } catch {}
 }
-// entrar en una cuenta que ya existe con solo su nombre
-async function switchAccount(name) {
+// entrar en una cuenta que ya existe con su nombre y su PIN
+async function switchAccount(name, pin) {
   if (store.name && store.dirty) await pushSave();
-  const r = await net.login(name, store.secret);
+  const r = await net.login(name, store.secret, pin);
   if (!r || !r.ok) return r;
-  const keep = { secret: store.secret, mute: store.mute };
+  const keep = { secret: store.secret, mute: store.mute, pinOk: true };
   // si la cuenta aún no tiene copia en la nube, at = 0: al llegar la de su otro dispositivo, manda esa
   store = Object.assign({ ...(r.data || {}) }, keep, { id: r.id, name: r.name, avatar: r.data && r.data.avatar != null ? r.data.avatar : r.avatar | 0, rev: r.rev | 0, dirty: false, pending: false });
   if (!r.data) store.at = 0;
@@ -1081,7 +1081,7 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
-  if ([' ', 'ArrowUp', 'w', 'W'].includes(e.key)) { keyDown = true; audioInit(); e.preventDefault(); if (state === 'menu' && !$('home').classList.contains('hide') && ['pMsg', 'pGift', 'pRival', 'pSet'].every((id) => $(id).classList.contains('hide'))) startRace(); }
+  if ([' ', 'ArrowUp', 'w', 'W'].includes(e.key)) { keyDown = true; audioInit(); e.preventDefault(); if (state === 'menu' && !$('home').classList.contains('hide') && ['pMsg', 'pGift', 'pRival', 'pSet', 'pPin'].every((id) => $(id).classList.contains('hide'))) startRace(); }
   else if ((e.key === 'r' || e.key === 'R') && (racing() || state === 'done') && TR.kind !== 'duel') startRace();
   else if (e.key === 'Escape' && (racing() || state === 'watch')) exitToMenu();
   else if (e.key === 'Enter' && state === 'done' && TR.kind !== 'duel') startRace();
@@ -1459,6 +1459,7 @@ $('bSetEdit').onclick = () => openReg(true);
 let regAv = store.avatar;
 function openReg(editing = false) {
   $('name').value = store.name || '';
+  $('pin').value = '';
   $('regErr').textContent = '';
   regAv = store.avatar;
   loginAsk = null; setLoginMode(false);
@@ -1506,12 +1507,31 @@ function setLoginMode(on) {
   $('avTop').classList.toggle('hide', on); $('avGrid').classList.toggle('hide', on);
   $('bLoginMode').textContent = on ? (store.name ? '← Cambiar nombre o casco' : '← Crear cuenta nueva') : store.name ? 'ENTRAR EN OTRA CUENTA' : '¿Ya tienes cuenta? ENTRAR';
   $('name').value = on ? '' : store.name || '';
+  showPinBox(on || !store.name, on);
   regLabel();
 }
+// casilla del PIN: al crear cuenta (elegir PIN) y al entrar en una (el PIN de esa cuenta)
+function showPinBox(show, entering) {
+  $('pinBox').classList.toggle('hide', !show);
+  $('pin').value = '';
+  $('pinLbl').textContent = entering ? 'PIN de la cuenta (4 números)' : 'Crea un PIN de 4 números · te lo pediremos para entrar en tu cuenta desde otro móvil';
+}
+const PIN_RE = /^[0-9]{4}$/;
+const pinVal = () => $('pin').value.trim();
+for (const id of ['pin', 'pin1', 'pin2']) $(id).addEventListener('input', (e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 4); if (v !== e.target.value) e.target.value = v; });
 $('bLoginMode').onclick = () => setLoginMode(!loginMode);
-async function doLogin(name) {
-  const l = await switchAccount(name);
-  if (!l || !l.ok) { $('regErr').textContent = l && l.error === 'none' ? `No existe ninguna cuenta «${name}».` : 'No se pudo entrar en esa cuenta. Prueba otra vez.'; return false; }
+async function doLogin(name, pin) {
+  const l = await switchAccount(name, pin);
+  if (!l || !l.ok) {
+    const e = l && l.error, mins = Math.max(1, Math.ceil(((l && l.wait) | 0) / 60));
+    $('regErr').textContent = e === 'none' ? `No existe ninguna cuenta «${name}».`
+      : e === 'pin' ? `PIN incorrecto. Te quedan ${l.left} intento${l.left === 1 ? '' : 's'}.`
+      : e === 'locked' ? `Demasiados intentos con un PIN incorrecto. Prueba dentro de ${mins} min.`
+      : e === 'nopin' ? `«${name}» aún no tiene PIN: su dueño tiene que abrir el juego en su móvil y crearlo.`
+      : 'No se pudo entrar en esa cuenta. Prueba otra vez.';
+    if (e === 'pin') $('pin').value = '';
+    return false;
+  }
   loginAsk = null; loginMode = false; board.clear(); openHome();
   message('👋', `¡HOLA, ${store.name.toUpperCase()}!`, `Has entrado en tu cuenta.<br><span class="coin"></span> <b>${store.coins}</b> · 🚗 <b>${store.owned.length}</b> vehículos`);
   return true;
@@ -1524,25 +1544,35 @@ $('bReg').onclick = async () => {
   try {
     if (loginMode) {
       if (store.name && name.toLowerCase() === store.name.toLowerCase()) { $('regErr').textContent = 'Ya estás en esa cuenta.'; return; }
+      if (!PIN_RE.test(pinVal())) { $('regErr').textContent = 'Escribe el PIN de 4 números de esa cuenta.'; return; }
       if (!net.online) { $('regErr').textContent = 'Para entrar en una cuenta hace falta conexión.'; return; }
-      try { await doLogin(name); } catch { $('regErr').textContent = 'Sin conexión. Prueba otra vez.'; }
+      try { await doLogin(name, pinVal()); } catch { $('regErr').textContent = 'Sin conexión. Prueba otra vez.'; }
       return;
     }
+    // cuenta nueva: el PIN se elige ahora, junto con el nombre
+    const fresh = !store.name;
+    if (fresh && !PIN_RE.test(pinVal()) && loginAsk !== name.toLowerCase()) { $('regErr').textContent = 'Elige un PIN de 4 números.'; return; }
+    let pinSet = false;
     if (net.online) {
       try {
         const r = await net.register(me(), name, regAv);
         if (!r.ok && r.error === 'taken') {
-          // el nombre ya tiene cuenta: al segundo toque se entra en ella con todo su progreso
+          // el nombre ya tiene cuenta: se ofrece entrar en ella con su PIN
           if (loginAsk !== name.toLowerCase()) {
             loginAsk = name.toLowerCase();
-            $('regErr').textContent = `Ya existe la cuenta «${name}». Si es tuya, pulsa ENTRAR y recuperarás su progreso.`;
+            const typed = pinVal();
+            showPinBox(true, true); $('pin').value = typed;
+            $('regErr').textContent = `Ya existe la cuenta «${name}». Si es tuya, escribe su PIN y pulsa ENTRAR.`;
             $('bReg').textContent = 'ENTRAR'; return;
           }
-          await doLogin(name); return;
+          if (!PIN_RE.test(pinVal())) { $('regErr').textContent = 'Escribe el PIN de 4 números de esa cuenta.'; return; }
+          await doLogin(name, pinVal()); return;
         }
         if (!r.ok) { $('regErr').textContent = 'Nombre no válido.'; return; }
+        if (fresh) { const k = await net.setPin(me(), pinVal()).catch(() => null); pinSet = !!(k && k.ok); }
       } catch { toast('Sin conexión: se registrará cuando vuelva la red'); store.pending = true; }
     }
+    if (fresh) { if (pinSet) { store.pinOk = true; delete store.pinNew; } else store.pinNew = pinVal(); }   // pinNew: solo en este móvil, se envía al volver la red
     store.name = name; store.avatar = regAv; save();
     board.clear();
     openHome();
@@ -1551,7 +1581,42 @@ $('bReg').onclick = async () => {
 };
 $('bRegBack').onclick = () => openHome();
 $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('bReg').click(); });
-$('name').addEventListener('input', () => { if (loginAsk) { loginAsk = null; $('regErr').textContent = ''; regLabel(); } });
+$('name').addEventListener('input', () => { if (loginAsk) { loginAsk = null; $('regErr').textContent = ''; if (!loginMode) showPinBox(!store.name, false); regLabel(); } });
+$('pin').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('bReg').click(); });
+
+// PIN de las cuentas creadas antes del 2026-12-04: al abrir el juego se pide crearlo (una sola vez)
+async function checkPin() {
+  if (!net.online || !store.name || store.pinOk) return;
+  try {
+    const r = await net.hasPin(me());
+    if (!r || !r.ok) return;   // registro aún pendiente o sin permiso: se mira en la próxima apertura
+    if (!r.pin && store.pinNew) { const k = await net.setPin(me(), store.pinNew); if (k && k.ok) r.pin = true; }
+    if (r.pin) { store.pinOk = true; delete store.pinNew; saveLocal(); return; }
+    openPinSetup();
+  } catch {}
+}
+function openPinSetup() {
+  $('pinTxt').innerHTML = `Hola, <b></b>. Para que nadie más pueda entrar en tu cuenta y tu progreso esté a salvo, crea un PIN de 4 números. Te lo pediremos al entrar en tu cuenta desde otro móvil.`;
+  $('pinTxt').querySelector('b').textContent = store.name;
+  $('pin1').value = ''; $('pin2').value = ''; $('pinErr').textContent = '';
+  $('pPin').classList.remove('hide');
+}
+$('bPin').onclick = async () => {
+  const a = $('pin1').value.trim(), b = $('pin2').value.trim(), err = $('pinErr');
+  if (!PIN_RE.test(a)) { err.textContent = 'El PIN son 4 números.'; return; }
+  if (a !== b) { err.textContent = 'Los dos PIN no coinciden.'; $('pin2').value = ''; return; }
+  const btn = $('bPin'); btn.disabled = true; err.textContent = '';
+  try {
+    const r = await net.setPin(me(), a);
+    if (r && (r.ok || r.error === 'old')) {   // 'old': ya tenía PIN (puesto desde otro móvil)
+      store.pinOk = true; delete store.pinNew; saveLocal();
+      $('pPin').classList.add('hide');
+      if (r.ok) toast('🔐 PIN guardado. ¡Tu cuenta está a salvo!');
+      else toast('Tu cuenta ya tenía un PIN puesto desde otro móvil');
+    } else err.textContent = 'No se pudo guardar. Prueba otra vez.';
+  } catch { err.textContent = 'Sin conexión. Prueba otra vez.'; } finally { btn.disabled = false; }
+};
+$('pin2').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('bPin').click(); });
 
 // tabla completa
 let boardMode = null;
@@ -2394,5 +2459,5 @@ async function duelAfterRace(ms) {
 layout();
 { const p = worldAt(T, 0, 0); cam.x = p.x; cam.y = p.y; }
 openHome();
-syncCloud().then(flushPending).then(settleAll).then(duelRecover).then(loadDuels);
+syncCloud().then(flushPending).then(checkPin).then(settleAll).then(duelRecover).then(loadDuels);
 requestAnimationFrame(frame);

@@ -43,9 +43,15 @@ export async function top(track, limit = 100) {
   if (isMode(track)) return get(`mode_scores?select=player_id,name,time_ms:value,car,avatar&board=eq.${encodeURIComponent(track)}&order=value.${track.startsWith('sv') ? 'desc' : 'asc'},updated_at.asc&limit=${limit}`);
   return get(`scores?select=player_id,name,time_ms,car,avatar&track=eq.${encodeURIComponent(track)}&order=time_ms.asc,updated_at.asc&limit=${limit}`);
 }
-// Cuentas: entrar por nombre (sin contraseña, decisión del usuario) y guardar el progreso
-export async function login(name, secret) {
-  return rpc('login_by_name', { p_name: name, p_secret: secret });
+// Cuentas: entrar por nombre + PIN de 4 números (desde el 2026-12-04) y guardar el progreso
+export async function login(name, secret, pin) {
+  return rpc('login_by_name', { p_name: name, p_secret: secret, p_pin: pin });
+}
+export async function hasPin(me) {
+  return rpc('has_pin', { p_id: me.id, p_secret: me.secret });
+}
+export async function setPin(me, pin, old = null) {
+  return rpc('set_pin', { p_id: me.id, p_secret: me.secret, p_pin: pin, p_old: old });
 }
 export async function loadSave(me) {
   return rpc('load_progress', { p_id: me.id, p_secret: me.secret });

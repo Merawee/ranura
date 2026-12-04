@@ -134,9 +134,46 @@ export function simulateBot(t) {
   return { time: (ticks - 1 + f) * STEP, ghost };
 }
 
-// Sin frenos (2026-12-05): cuántas veces hace falta soltar. Un piloto con histéresis (suelta hasta bajar
-// HYS por debajo del límite y vuelve a acelerar) cuenta sus frenadas; el cupo es eso con margen.
-export function brakeBudget(t, slack = 1.2, extra = 2, HYS = 150) {
+// Freno prohibido, cupo ajustado (2026-12-04, a petición del usuario: «sin tanto margen»).
+// curves = curvas de la carrera que piden frenar (zonas donde el bot al 95 % suelta; dos zonas a menos
+// de 150 u cuentan como una). min = menos frenadas con las que un piloto de frenadas largas (suelta hasta
+// bajar HYS) termina sin salirse. Cupo = curvas + 1, y nunca menos de min + 2 (siempre se puede terminar).
+function brakeRun(t, budget, HYS) {
+  const c = newCar(), bot = makeBot(t, 0.95), goal = t.L * (t.laps || LAPS);
+  let ticks = 0, braking = false, left = budget, lim = 0, slow = 0;
+  while (c.s < goal && ticks < 240 * 900 && c.crashes === 0 && slow < 240) {
+    const want = bot(c);
+    if (!want && !braking && left > 0) { braking = true; left--; lim = c.v - HYS; }
+    if (braking && c.v <= lim) braking = false;
+    step(t, c, !braking);
+    slow = c.v < 40 ? slow + 1 : 0;   // frenó hasta pararse: esta estrategia no sirve
+    ticks++;
+  }
+  return { ok: c.crashes === 0 && c.s >= goal, used: budget - left, time: ticks * STEP };
+}
+export function brakeCurves(t, GAP = 150) {
+  const c = newCar(), bot = makeBot(t, 0.95), goal = t.L * (t.laps || LAPS);
+  let ticks = 0, z = 0, prev = false, end = -1e9;
+  while (c.s < goal && ticks < 240 * 900) {
+    const w = bot(c);
+    if (!w && !prev && c.s - end > GAP) z++;
+    if (w && prev) end = c.s;
+    prev = !w;
+    step(t, c, w);
+    ticks++;
+  }
+  return z;
+}
+export function brakeBudget(t) {
+  const curves = brakeCurves(t), runs = [];
+  for (const H of [150, 200, 250, 300, 350, 400, 450]) { const r = brakeRun(t, 999, H); if (r.ok) runs.push(r); }
+  const min = Math.min(...runs.map((r) => r.used));
+  const budget = Math.max(curves + 1, min + 2);
+  const fit = runs.filter((r) => r.used <= budget);
+  return { curves, need: min, budget, time: Math.min(...fit.map((r) => r.time)) };
+}
+// Cupo de antes (18–31; histéresis 150 × 1,2 + 2), solo como referencia
+export function brakeBudgetOld(t, slack = 1.2, extra = 2, HYS = 150) {
   const c = newCar(), bot = makeBot(t, 0.95), goal = t.L * (t.laps || LAPS);
   let ticks = 0, braking = false, n = 0, lim = 0;
   while (c.s < goal && ticks < 240 * 900) {
