@@ -841,8 +841,17 @@ async function rowGhost(r) {
 }
 function openRival(r) {
   rvRow = r;
+  $('rvRace').classList.remove('hide'); $('rvWatch').classList.remove('hide');
   $('rvAv').src = avatarURL(avOf(r)); $('rvName').textContent = r.name;
   $('rvTime').textContent = `${fmt(r.time_ms / 1000)} · ${(VEH[r.car] || VEH[0]).name}`;
+  $('pRival').classList.remove('hide');
+  loadProfile(r);
+}
+// Desde la liga semanal: solo el perfil (sin fantasma que correr)
+function openPlayer(r, sub) {
+  rvRow = r;
+  $('rvRace').classList.add('hide'); $('rvWatch').classList.add('hide');
+  $('rvAv').src = avatarURL(avOf(r)); $('rvName').textContent = r.name; $('rvTime').textContent = sub || '';
   $('pRival').classList.remove('hide');
   loadProfile(r);
 }
@@ -1096,6 +1105,7 @@ async function openWeek(ws) {
   for (let i = 0; i < 5; i++) {
     const r = top5[i];
     const c = document.createElement('div'); c.className = 'wd' + (r && r.player_id === store.id ? ' now' : '');
+    if (r) { c.style.cursor = 'pointer'; c.onclick = () => openPlayer(r, `Liga semanal · ${r.pts} pt${r.pts !== 1 ? 's' : ''}`); }
     const l = document.createElement('small'); l.textContent = i === 0 ? '👑 1.º' : `${i + 1}.º`; c.append(l);
     if (r) {
       const im = document.createElement('img'); im.className = 'av'; im.src = avatarURL(avOf(r)); im.alt = ''; im.title = r.name; c.append(im);
@@ -1112,6 +1122,7 @@ async function openWeek(ws) {
   if (!tab.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = cur ? 'Aún no se ha cerrado ningún día de esta semana. Cada día: 1.º 5 puntos, 2.º 3, 3.º 2, 4.º 1, 5.º 0.' : 'Nadie puntuó esta semana.'; list.append(e); }
   tab.forEach((r, i) => {
     const b = document.createElement('div'); b.className = 'lr' + (r.player_id === store.id ? ' me' : '');
+    b.style.cursor = 'pointer'; b.onclick = () => openPlayer(r, `Liga semanal · ${i + 1}.º · ${r.pts} pt${r.pts !== 1 ? 's' : ''}`);
     const ps = document.createElement('span'); ps.className = 'ps'; ps.textContent = i === 0 ? '👑' : i + 1;
     const im = document.createElement('img'); im.className = 'av'; im.src = avatarURL(avOf(r)); im.alt = '';
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = r.name;
