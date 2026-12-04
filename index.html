@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#1559c4">
+<meta name="theme-color" content="#2c0a66">
 <meta name="color-scheme" content="only light">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -329,6 +329,45 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 #bRace{flex:1;background:linear-gradient(#d63cff 0%,#9b1fe0 50%,#6d0fc0 100%);border:2.5px solid #ff8af0;border-radius:20px;box-shadow:0 0 18px var(--neo),0 0 0 2px rgba(255,255,255,.25) inset,0 5px 0 #3b0680;font-size:30px;padding:12px 0 9px;letter-spacing:.08em;text-shadow:0 2px 0 rgba(60,0,90,.6),0 0 10px rgba(255,255,255,.5)}
 #bRace:active{transform:translateY(3px);box-shadow:0 0 12px var(--neo),0 2px 0 #3b0680}
 #bRace[disabled]{font-size:22px}
+
+/* ---------- resto de pantallas: mismo tema neón morado (2026-12-04) ---------- */
+:root{--neo:#ff4fd8;--neo2:#b56bff;--lav:#d9b8ff;--deep:rgba(38,10,78,.82);--deep2:rgba(70,22,130,.85)}
+html,body{background:#1a0540}
+.panel{background:radial-gradient(120% 60% at 50% 0%,#4a148f 0%,rgba(74,20,143,0) 60%),linear-gradient(#2c0a66,#150333 70%,#0f0226)}
+.panel.glass{background:rgba(22,4,52,.8)}
+#spinBox{background:rgba(22,4,52,.86)}
+.phead h2{text-shadow:0 0 12px rgba(181,107,255,.9),0 2px 0 rgba(0,0,0,.4)}
+.phead .sub,.muted,.empty,.splits,.stats small,.rvst small,.wd small,.wd small.muted,.std small,.offp s,.cat h3{color:var(--lav)}
+.phead .ibtn{background:linear-gradient(#8a4dff,#5a22c8);box-shadow:0 0 0 2px #c9a2ff inset,0 0 10px rgba(181,107,255,.7),0 3px 0 #2c0a6b;font-size:22px}
+.card{background:linear-gradient(#4b17a3,#2a0a66);border:2px solid rgba(255,140,230,.7);box-shadow:0 0 22px rgba(255,79,216,.45),0 5px 0 #1a0446}
+.wallet .coins,.panel .coins{background:var(--deep);border:1.5px solid rgba(201,162,255,.75);box-shadow:0 0 8px rgba(181,107,255,.55)}
+.bbtn{background:linear-gradient(#6a2bd6,#3a0f8f);border:1.5px solid rgba(201,162,255,.8);box-shadow:0 0 10px rgba(181,107,255,.45),0 4px 0 #1e0550}
+.bbtn:active{box-shadow:0 0 8px rgba(181,107,255,.45),0 1px 0 #1e0550}
+.gbtn{background:linear-gradient(#d63cff 0%,#9b1fe0 50%,#6d0fc0 100%);border:2px solid #ff8af0;box-shadow:0 0 14px var(--neo),0 0 0 2px rgba(255,255,255,.2) inset,0 5px 0 #3b0680;text-shadow:0 2px 0 rgba(60,0,90,.6)}
+.gbtn:active{box-shadow:0 0 10px var(--neo),0 2px 0 #3b0680}
+.chip{background:var(--deep);color:#eadcff;border:1.5px solid rgba(201,162,255,.5)}
+.chip.sel,#gtCats .chip.sel,#gTabs .chip.sel{background:linear-gradient(#c42fe8,#7a19c9);color:#fff;border-color:#ff8af0;box-shadow:0 0 10px var(--neo)}
+.chip.sel b{background:rgba(255,255,255,.2)}
+.seg{background:rgba(15,2,40,.6);border:1.5px solid rgba(201,162,255,.45)}
+.seg button{color:var(--lav)}
+.seg button.sel{background:linear-gradient(#c42fe8,#7a19c9);color:#fff;box-shadow:0 0 10px var(--neo)}
+.tag{background:rgba(15,2,40,.5);border:1px solid rgba(201,162,255,.5)}
+.tag.ok{background:linear-gradient(#ffe27a,#ffc400);color:var(--ink);border-color:transparent}
+input[type=text]{border-color:#9b4dff;box-shadow:0 0 10px rgba(181,107,255,.5)}
+.avgrid button.sel{border-color:var(--neo)}
+.bar{background:rgba(15,2,40,.6)}
+.bar i{background:linear-gradient(90deg,#b56bff,#ff4fd8)}
+.vc,.offc,.vipc,.misc,.std,.wd,.stats div,.rvst div,.duelc,#gCust,#gPrev,#rvCar,#rExtra div{background:rgba(20,3,50,.55);box-shadow:inset 0 0 0 1px rgba(201,162,255,.25)}
+.vc.sel,.vipc.on{border-color:var(--neo);box-shadow:0 0 10px var(--neo)}
+.vc .pr{background:#2bb24c}
+.vc .pr.spin{background:#8a3ffc}
+.lr:nth-child(odd),.passl:nth-child(odd){background:rgba(20,3,50,.45)}
+.lr.me{background:linear-gradient(90deg,rgba(200,40,170,.45),rgba(120,20,140,.35));box-shadow:inset 0 0 0 1px var(--neo)}
+.hist div{border-bottom-color:rgba(201,162,255,.18)}
+.live{background:rgba(255,79,216,.12);border-color:var(--neo)}
+#reel{background:#12032e}
+#toast{background:#2a0a66;border:1.5px solid rgba(255,140,230,.7);box-shadow:0 0 12px rgba(255,79,216,.5)}
+.giftcard h2{text-shadow:0 0 12px var(--neo)}
 </style>
 </head>
 <body>
