@@ -98,18 +98,16 @@ export function chestFor(store, lv, seed) {
   }
   return c;
 }
-// Cofres pendientes entre el último nivel cobrado y el actual (se aplican en el acto)
-export function openChests(store, lvNow) {
-  if (store.chestLv == null) { store.chestLv = lvNow; return []; }   // jugadores de antes: desde su nivel actual
-  const out = [];
-  while (store.chestLv < lvNow) {
-    store.chestLv++;
-    const c = chestFor(store, store.chestLv, store.id);
-    if (c.trail) store.trOwned.push(c.trail);
-    if (c.car != null) store.owned.push(c.car);
-    out.push(c);
-  }
-  return out;
+// Abre el siguiente cofre pendiente (uno por cada nivel entre store.chestLv y el actual) o devuelve null.
+// Desde el 2026-12-06 los cofres no se cobran solos: se abren al subir de nivel o se guardan en 🎁 Regalos.
+export function openChest(store, lvNow) {
+  if (store.chestLv == null) { store.chestLv = lvNow; return null; }   // jugadores de antes: desde su nivel actual
+  if (store.chestLv >= lvNow) return null;
+  store.chestLv++;
+  const c = chestFor(store, store.chestLv, store.id);
+  if (c.trail) store.trOwned.push(c.trail);
+  if (c.car != null) store.owned.push(c.car);
+  return c;
 }
 
 // ---------- oferta del día ----------

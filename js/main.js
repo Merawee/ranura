@@ -5,7 +5,7 @@ import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js?v=20
 import { VEH, CATS, FREE, LEGS, RARITY, RAR_ORDER, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, CUST_COLORS, CUST_EXTRAS, CUST_TIRES, CUST_GLASS, CUST_TRAILS, customVeh, wheeled, PAINTS, PAINT_MAP } from './vehicles.js?v=20261204e';
 import * as net from './net.js?v=20261206a';
 import { TRAILS, TR_MAP, TR_CATS, LEGACY_TR, trailSim, trailDraw } from './trails.js?v=20261204a';
-import * as meta from './meta.js?v=20261206a';
+import * as meta from './meta.js?v=20261206b';
 import { ROBOTS } from './robots.js?v=20261203q';
 import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks, gpSat, nextGpSat, gpId, gpClosed, gpMap, GP_FIRST } from './maps.js?v=20261205a';
 
@@ -483,7 +483,7 @@ async function finish() {
     for (const [e, n] of ev) applyMissions(meta.missionEvent(store, day, e, n), lines);
     const st = meta.touchStreak(store, day);
     if (st) { grant(st.reward); lines.push(`🔥 Racha: día ${st.n}${st.k === 7 ? ' · ¡semana completa, premio doble!' : ''} · ${rewardText(st.reward)}${st.lost ? `<br><span class="muted">Se perdió la racha anterior de ${st.lost} días</span>` : ''}`); }
-    const pts = isDuel ? 15 : 5 + medal * 5; grant({ pts }); lines.push(`🎫 Pase de temporada: +${pts} puntos`);
+    const pts = isDuel ? 15 : 5 + medal * 5; grant({ pts }); lines.push(`🎫 Pase de temporada: +${pts} puntos${!isDuel && medal ? ` (5 por carrera + ${medal * 5} por medalla de ${MEDAL[medal].toLowerCase()})` : ''}`);
   }
   $('rExtra').innerHTML = lines.map((l) => `<div>${l}</div>`).join('');
 
@@ -511,12 +511,8 @@ async function finish() {
   else $('rPlace').textContent = '';
   showOnly('pRes');
   if (store.fxOn && !AUTO) finishFx(store.fxOn);
-  // cofres por nivel (uno por cada nivel subido)
-  if (!AUTO) for (const c of meta.openChests(store, li.lv)) {
-    grant(c);
-    const got = [c.trail ? `💨 Estela <b>${TR_MAP[c.trail].name}</b>` : '', c.car != null ? `🚗 Vehículo <b>${VEH[c.car].name}</b>` : ''].filter(Boolean).join('<br>');
-    message('🎁', `¡COFRE DE NIVEL ${c.lv}!`, `${rewardText(c)}${got ? '<br>' + got : ''}<br><span class="muted">Cada nivel trae un cofre; cada 5 una estela y cada 10 un vehículo.</span>`);
-  }
+  // cofre por nivel: se ofrece abrirlo ya; si no, se queda guardado en 🎁 Regalos
+  offerChest();
 
   if (isDuel) { duelAfterRace(ms); return; }
   if (!net.online || AUTO) return;               // el piloto automático nunca puntúa
@@ -530,11 +526,6 @@ async function finish() {
 }
 // Fin de carrera de los modos de 2026-12-05 (Supervivencia, Freno prohibido, Historia).
 // Mismos premios básicos que una carrera normal; no dan medallas ni copas ni entran en el historial.
-const raceChests = (lv) => { if (!AUTO) for (const c of meta.openChests(store, lv)) {
-  grant(c);
-  const got = [c.trail ? `💨 Estela <b>${TR_MAP[c.trail].name}</b>` : '', c.car != null ? `🚗 Vehículo <b>${VEH[c.car].name}</b>` : ''].filter(Boolean).join('<br>');
-  message('🎁', `¡COFRE DE NIVEL ${c.lv}!`, `${rewardText(c)}${got ? '<br>' + got : ''}<br><span class="muted">Cada nivel trae un cofre; cada 5 una estela y cada 10 un vehículo.</span>`);
-} };
 async function finishMode() {
   state = 'done';
   const k = TR.kind, surv = k === 'surv', brk = k === 'brake', sto = k === 'story';
@@ -613,7 +604,7 @@ async function finishMode() {
   $('rPlace').textContent = '';
   showOnly('pRes');
   if (store.fxOn && !AUTO && !failed) finishFx(store.fxOn);
-  raceChests(li.lv);
+  offerChest();
   if (sto || !net.online || AUTO) return;
   // tabla del día del modo (si el servidor aún no tiene las tablas nuevas, no pasa nada: queda el récord local)
   try {
@@ -1234,7 +1225,9 @@ function updateClock() {
   fixGift();
   const g = store.giftAt - Date.now();
   $('giftT').textContent = g <= 0 ? '¡Listo!' : `${Math.floor(g / 3600000)}:${String(Math.floor(g / 60000) % 60).padStart(2, '0')}`;
-  $('giftDot').classList.toggle('hide', g > 0);
+  const nb = chestsLeft() + (g <= 0 ? 1 : 0);   // cosas por abrir: cofres guardados + el regalo si está listo
+  $('giftDot').classList.toggle('hide', !nb); $('giftDot').textContent = nb || '';
+  if (!$('pGift').classList.contains('hide')) $('giftNext').textContent = g > 0 ? `🎁 Próximo regalo en ${Math.floor(g / 3600000)} h ${String(Math.floor(g / 60000) % 60).padStart(2, '0')} min` : '🎁 ¡El regalo de siempre está listo!';
 }
 let settleTick = 0;
 setInterval(() => {
@@ -1384,28 +1377,54 @@ $('bCont').onclick = () => {
 
 // regalo (cada 2 h desde el 2026-12-04; antes 4 h): se abre una pantalla con la caja y «REGALO PARA GAY» encima;
 // al tocarla se abre y da 150 monedas de oro y 75 rosas (estelas)
-let giftOpen = false;
-$('bGift').onclick = () => {
-  fixGift();
-  const g = store.giftAt - Date.now();
-  if (g > 0) { toast(`Próximo puto regalo en ${Math.floor(g / 3600000)} h ${Math.floor(g / 60000) % 60} min`); return; }
+// Cofres de nivel (2026-12-06, a petición del usuario): al subir de nivel sale el cofre para abrirlo en el acto;
+// si se pulsa GUARDAR se queda en 🎁 con un número en la esquina, y se abre desde ahí sin parar el contador del regalo.
+// Pendientes = nivel actual − store.chestLv (último cofre abierto), así se sincroniza solo con mergeSave (máximo).
+let giftOpen = false, boxKind = 'gift';
+function chestsLeft() { return AUTO || store.chestLv == null ? 0 : Math.max(0, levelInfo(store.xp).lv - store.chestLv); }
+const giftReady = () => { fixGift(); return store.giftAt <= Date.now(); };
+function showBox(kind) {
   audioInit();
-  giftOpen = false;
-  $('giftBox').textContent = '🎁'; $('giftBox').className = 'giftbox';
+  giftOpen = false; boxKind = kind;
+  const n = chestsLeft();
+  $('giftBox').textContent = '🎁'; $('giftBox').className = 'giftbox' + (kind === 'chest' ? ' chest' : '');
+  $('giftTitle').textContent = kind === 'chest' ? `COFRE DE NIVEL ${store.chestLv + 1}` : 'REGALO PARA GAY';
+  $('giftHint').textContent = kind === 'chest' ? `Tócalo para abrirlo${n > 1 ? ` · tienes ${n} cofres` : ''}. Si lo guardas, lo tendrás en 🎁` : 'Toca el regalo para abrirlo';
   $('giftTitle').classList.remove('hide'); $('giftHint').classList.remove('hide'); $('giftRew').classList.add('hide');
-  $('giftOk').textContent = 'LUEGO'; $('giftFx').textContent = '';
+  $('giftOk').textContent = kind === 'chest' ? 'GUARDAR' : 'LUEGO'; $('giftFx').textContent = '';
   $('pGift').classList.remove('hide');
+  updateClock();
+}
+// tras una carrera: si hay cofre nuevo, se ofrece abrirlo ya
+function offerChest() { if (chestsLeft() && $('pGift').classList.contains('hide')) showBox('chest'); }
+$('bGift').onclick = () => {
+  if (chestsLeft()) return showBox('chest');
+  if (giftReady()) return showBox('gift');
+  const g = store.giftAt - Date.now();
+  toast(`Próximo puto regalo en ${Math.floor(g / 3600000)} h ${Math.floor(g / 60000) % 60} min`);
 };
 $('giftBox').onclick = () => {
   if (giftOpen) return;
-  fixGift();
-  if (store.giftAt > Date.now()) { $('pGift').classList.add('hide'); return; }
-  giftOpen = true;
-  const n = 150;
-  // el premio se guarda ya, antes de la animación
-  store.giftAt = Date.now() + GIFT_H * 3600 * 1000; store.giftV = 2; store.coins += n; store.pink += GIFT_PINK; save();
+  let head, body;
+  if (boxKind === 'chest') {
+    const c = meta.openChest(store, levelInfo(store.xp).lv);
+    if (!c) { $('pGift').classList.add('hide'); return; }
+    giftOpen = true;
+    grant(c);   // el premio se guarda ya, antes de la animación
+    const got = [c.trail ? `💨 Estela <b>${TR_MAP[c.trail].name}</b>` : '', c.car != null ? `🚗 Vehículo <b>${VEH[c.car].name}</b>` : ''].filter(Boolean).join('<br>');
+    head = `¡COFRE DE NIVEL ${c.lv}!`;
+    body = `<div class="rew" style="font-size:24px">${rewardText(c)}</div>${got ? `<div style="margin:6px 0">${got}</div>` : ''}<div class="muted">Cada nivel trae un cofre; cada 5 una estela y cada 10 un vehículo.</div>`;
+  } else {
+    if (!giftReady()) { $('pGift').classList.add('hide'); return; }
+    giftOpen = true;
+    const n = 150;
+    // el premio se guarda ya, antes de la animación
+    store.giftAt = Date.now() + GIFT_H * 3600 * 1000; store.giftV = 2; store.coins += n; store.pink += GIFT_PINK; save();
+    setTimeout(() => missionEv('gift'), 1200);
+    head = '¡REGALO ABIERTO!';
+    body = `<div class="rew" style="font-size:26px"><span><span class="coin"></span> <b>+${n}</b></span><span><span class="pcoin"></span> <b>+${GIFT_PINK}</b></span></div><div class="muted">Las monedas rosas son para estelas. Vuelve en ${GIFT_H} horas a por otro.</div>`;
+  }
   wallet(); updateClock();
-  setTimeout(() => missionEv('gift'), 1200);
   $('giftHint').classList.add('hide'); $('giftBox').classList.add('shake');
   [0, 140, 280, 420].forEach((d, i) => setTimeout(() => beep(480 + i * 110, 0.06, 0.08, 'triangle'), d));
   setTimeout(() => {
@@ -1418,11 +1437,17 @@ $('giftBox').onclick = () => {
       e.style.setProperty('--x', `${Math.cos(a) * d}px`); e.style.setProperty('--y', `${Math.sin(a) * d}px`);
       e.style.background = COLORS[i % COLORS.length]; e.style.animationDelay = `${Math.random() * 0.12}s`; fx.append(e);
     }
-    $('gRewG').textContent = '+' + n; $('gRewP').textContent = '+' + GIFT_PINK;
-    $('giftRew').classList.remove('hide'); $('giftOk').textContent = '¡GENIAL!';
+    $('gRewH').textContent = head; $('gRewB').innerHTML = body;
+    $('giftRew').classList.remove('hide');
+    $('giftOk').textContent = chestsLeft() || giftReady() ? 'SIGUIENTE' : '¡GENIAL!';
   }, 650);
 };
-$('giftOk').onclick = () => $('pGift').classList.add('hide');
+// tras abrir uno, SIGUIENTE pasa al próximo cofre (o al regalo si está listo); GUARDAR / LUEGO cierran sin abrir
+$('giftOk').onclick = () => {
+  if (giftOpen && chestsLeft()) return showBox('chest');
+  if (giftOpen && giftReady()) return showBox('gift');
+  $('pGift').classList.add('hide');
+};
 
 // ajustes
 $('bSet').onclick = () => { $('bSound').textContent = store.mute ? 'SONIDO: NO' : 'SONIDO: SÍ'; $('pSet').classList.remove('hide'); };
@@ -1956,7 +1981,7 @@ function renderMeta() {
     const p = meta.passFor(store, day), lv = meta.passLevel(p), rest = p.pts - lv * meta.PASS_STEP;
     el('offhead', `🎫 <b>PASE DE TEMPORADA · ${meta.seasonName(p.season).toUpperCase()}</b><br><span class="muted">Nivel ${lv}/${meta.PASS_LEVELS} · ${p.pts} puntos${lv < meta.PASS_LEVELS ? ` · ${rest}/${meta.PASS_STEP} para el siguiente` : ' · ¡completo!'}</span>`);
     const bar = el('bar', `<i style="width:${lv >= meta.PASS_LEVELS ? 100 : (100 * rest / meta.PASS_STEP).toFixed(1)}%"></i>`); bar.style.margin = '6px 0 10px';
-    el('muted', 'Puntos: 5 por carrera + 5 por nivel de medalla, 10 por misión (+20 las tres), 10 por día de racha. Todo gratis; la temporada cambia cada mes.').style.marginBottom = '8px';
+    el('muted', 'Puntos por carrera: 5, más 5 por cada nivel de medalla (bronce 10, plata 15, oro 20). 10 por misión (+20 las tres), 10 por día de racha. Todo gratis; la temporada cambia cada mes.').style.marginBottom = '8px';
     for (let i = 1; i <= meta.PASS_LEVELS; i++) {
       const d = meta.passRewardDef(i), got = p.claimed.includes(i), can = i <= lv && !got;
       const what = d.leg ? '👑 Vehículo legendario' + (d.gems ? ` + ${d.gems} <span class="gcoin"></span>` : '') : d.car ? '🚗 Vehículo sorpresa' + (d.gold ? ` + ${d.gold} <span class="coin"></span>` : '') : d.trail ? '💨 Estela sorpresa' : rewardText(d);

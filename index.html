@@ -154,6 +154,8 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 .giftbox{font-size:120px;line-height:1;animation:wob 1s ease-in-out infinite alternate;filter:drop-shadow(0 6px 0 rgba(0,0,0,.25))}
 .giftbox.shake{animation:gshake .12s linear infinite}
 .giftbox.pop{animation:pop .45s ease-out}
+.giftbox.chest{filter:drop-shadow(0 0 18px #ffd84a) drop-shadow(0 6px 0 rgba(0,0,0,.25))}
+#giftDot{width:auto;min-width:18px;height:18px;padding:0 4px;border-radius:9px;font-size:11px;line-height:14px;font-weight:900;color:#fff;text-align:center;font-family:inherit}
 @keyframes gshake{0%{transform:rotate(-10deg) scale(1.05)}50%{transform:rotate(10deg) scale(1.1)}100%{transform:rotate(-10deg) scale(1.05)}}
 #giftFx{position:absolute;left:50%;top:50%;pointer-events:none}
 #giftFx i{position:absolute;width:10px;height:10px;border-radius:2px;animation:gfx .9s ease-out forwards}
@@ -586,9 +588,8 @@ input[type=text]{border-color:#9b4dff;box-shadow:0 0 10px rgba(181,107,255,.5)}
     <h2 class="sh" id="giftTitle">REGALO PARA GAY</h2>
     <div class="giftwrap"><button class="giftbox" id="giftBox" aria-label="Abrir regalo">🎁</button><div id="giftFx"></div></div>
     <div class="muted" id="giftHint">Toca el regalo para abrirlo</div>
-    <div id="giftRew" class="hide pop"><div class="sh" style="font-size:24px">¡REGALO ABIERTO!</div>
-      <div class="rew" style="font-size:26px"><span><span class="coin"></span> <b id="gRewG">+150</b></span><span><span class="pcoin"></span> <b id="gRewP">+75</b></span></div>
-      <div class="muted">Las monedas rosas son para estelas. Vuelve en 2 horas a por otro.</div></div>
+    <div id="giftRew" class="hide pop"><div class="sh" style="font-size:24px" id="gRewH">¡REGALO ABIERTO!</div><div id="gRewB"></div></div>
+    <div class="muted" id="giftNext" style="margin-top:8px;font-size:13px"></div>
     <button class="gbtn" id="giftOk" style="font-size:20px;margin-top:12px">LUEGO</button>
   </div>
 </div>
@@ -603,6 +604,6 @@ input[type=text]{border-color:#9b4dff;box-shadow:0 0 10px rgba(181,107,255,.5)}
 </div>
 
 <div id="toast"></div>
-<script type="module" src="js/main.js?v=20261206a"></script>
+<script type="module" src="js/main.js?v=20261206b"></script>
 </body>
 </html>
