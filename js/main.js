@@ -4,7 +4,7 @@ import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js?v=20
 import { VEH, CATS, FREE, LEGS, RARITY, RAR_ORDER, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, CUST_COLORS, CUST_EXTRAS, CUST_TIRES, CUST_GLASS, CUST_TRAILS, customVeh, wheeled, PAINTS, PAINT_MAP } from './vehicles.js?v=20261204e';
 import * as net from './net.js?v=20261204a';
 import { TRAILS, TR_MAP, TR_CATS, LEGACY_TR, trailSim, trailDraw } from './trails.js?v=20261204a';
-import * as meta from './meta.js?v=20261205a';
+import * as meta from './meta.js?v=20261205b';
 import { ROBOTS } from './robots.js?v=20261203q';
 import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks, gpSat, nextGpSat, gpId, gpClosed, gpMap, GP_FIRST } from './maps.js?v=20261205a';
 
@@ -420,7 +420,7 @@ async function finish() {
     if (!isDuel) ev.push(['medal', medal]);
     if (!car.crashes) ev.push(['clean', 1]);
     if (improved && old) ev.push(['beat', 1]);
-    if (rival && !rival.cpu && !rival.me && time < rival.time / 1000) ev.push(['ghost', 1]);
+    if (time < ghostTarget() / 1000) ev.push(['ghost', 1]);
     for (const [e, n] of ev) applyMissions(meta.missionEvent(store, day, e, n), lines);
     const st = meta.touchStreak(store, day);
     if (st) { grant(st.reward); lines.push(`🔥 Racha: día ${st.n}${st.k === 7 ? ' · ¡semana completa, premio doble!' : ''} · ${rewardText(st.reward)}${st.lost ? `<br><span class="muted">Se perdió la racha anterior de ${st.lost} días</span>` : ''}`); }
@@ -430,9 +430,9 @@ async function finish() {
 
   $('rHead').textContent = isDuel ? '⚔️ ¡DUELO!' : TR.kind === 'gp' ? '🏁 ¡GRAN PREMIO!' : '¡META!';
   $('rMedalBox').classList.toggle('hide', isDuel); $('bAgain').classList.toggle('hide', isDuel);
-  $('rTime').textContent = fmt(time);
+  $('rTime').textContent = isDuel && duel && duel.role === 'b' ? fmtVs(ms, duel.a.time) : fmt(time);
   const tag = $('rTag');
-  if (isDuel) { tag.textContent = duel && duel.role === 'b' ? `Contra ${duel.a.name}: ${fmt(duel.a.time / 1000)}` : 'TU TIEMPO QUEDA COMO RETO'; tag.className = 'tag'; }
+  if (isDuel) { tag.textContent = duel && duel.role === 'b' ? `Contra ${duel.a.name}: ${fmtVs(duel.a.time, ms)}` : 'TU TIEMPO QUEDA COMO RETO'; tag.className = 'tag'; }
   else if (improved && old) { tag.textContent = 'NUEVO RÉCORD PERSONAL'; tag.className = 'tag ok'; }
   else if (improved) { tag.textContent = TR.kind === 'gp' ? 'PRIMER TIEMPO DEL GRAN PREMIO' : 'PRIMER TIEMPO DEL DÍA'; tag.className = 'tag ok'; }
   else if (AUTO) { tag.textContent = 'PILOTO AUTOMÁTICO · NO CUENTA'; tag.className = 'tag'; }
@@ -612,6 +612,8 @@ function fmtMs(ms) {
   const m = Math.floor(ms / 60000), r = ms - m * 60000, sec = String(Math.floor(r / 1000)).padStart(m ? 2 : 2, '0'), mil = String(Math.round(r % 1000)).padStart(3, '0');
   return m ? `${m}:${sec}.${mil}` : `${sec}.${mil}`;
 }
+// tiempo en ms comparado con otro: con milésimas si a dos decimales se verían iguales (duelos ganados por muy poco)
+const fmtVs = (ms, other) => (fmt(ms / 1000) === fmt(other / 1000) && ms !== other ? fmtMs(ms) : fmt(ms / 1000));
 function fmt(t) {
   if (t >= 60) { const m = Math.floor(t / 60); return `${m}:${(t - m * 60).toFixed(2).padStart(5, '0')}`; }
   return t.toFixed(2).padStart(5, '0');
@@ -641,6 +643,12 @@ const board = new Map();       // id -> filas online
 // de 2026-12-03 (petición del usuario: una prueba, no uno por día); está calculado en js/robots.js.
 const robots = ROBOTS;
 const robotRival = (d) => { const r = robots[d]; return r && r.ghost ? { name: 'ROBOT', time: Math.round(r.time * 1000), ghost: r.ghost, car: 7, avatar: 7 * AV_PAT + 4, cpu: true } : null; };
+// misión «Gana al rival de arriba»: el rival elegido; si vas 1.º (tu rival eres tú) o no hay nadie, el mejor de los demás o la máquina
+function ghostTarget() {
+  if (rival && !rival.cpu && !rival.me) return rival.time;
+  const o = (board.get(TR.id) || []).find((r) => r.player_id !== store.id);
+  return o ? o.time_ms : cpuRival(TR).time;
+}
 function cpuRival(tr) { return { name: 'Rayo (CPU)', time: Math.round(tr.bot.time * 1000), ghost: tr.bot.ghost, car: 7, avatar: 7 * AV_PAT + 4, cpu: true }; }
 // Rival por defecto: el récord absoluto del día (aunque sea tuyo), con su fantasma.
 function pickDefaultRival() {
@@ -1667,7 +1675,7 @@ function renderMeta() {
   } else {
     const p = meta.passFor(store, day), lv = meta.passLevel(p), rest = p.pts - lv * meta.PASS_STEP;
     el('offhead', `🎫 <b>PASE DE TEMPORADA · ${meta.seasonName(p.season).toUpperCase()}</b><br><span class="muted">Nivel ${lv}/${meta.PASS_LEVELS} · ${p.pts} puntos${lv < meta.PASS_LEVELS ? ` · ${rest}/${meta.PASS_STEP} para el siguiente` : ' · ¡completo!'}</span>`);
-    const bar = el('bar', `<i style="width:${lv >= meta.PASS_LEVELS ? 100 : rest}%"></i>`); bar.style.margin = '6px 0 10px';
+    const bar = el('bar', `<i style="width:${lv >= meta.PASS_LEVELS ? 100 : (100 * rest / meta.PASS_STEP).toFixed(1)}%"></i>`); bar.style.margin = '6px 0 10px';
     el('muted', 'Puntos: 5 por carrera + 5 por nivel de medalla, 10 por misión (+20 las tres), 10 por día de racha. Todo gratis; la temporada cambia cada mes.').style.marginBottom = '8px';
     for (let i = 1; i <= meta.PASS_LEVELS; i++) {
       const d = meta.passRewardDef(i), got = p.claimed.includes(i), can = i <= lv && !got;
@@ -1921,6 +1929,18 @@ function drawPreview(t) {
 // El creador corre primero y deja su tiempo y fantasma; quien acepta corre contra ese fantasma y se decide.
 // Las monedas las mueve el cliente: la apuesta se paga al crear o aceptar y el ganador cobra el doble.
 const DUEL_BETS = [0, 100, 300, 1000];
+// el piloto automático (?auto) solo puede correr duelos en local (pruebas): en la web no publica tiempos
+const DUEL_AUTO_OK = !AUTO || ['127.0.0.1', 'localhost'].includes(location.hostname);
+// duelo en curso en este dispositivo (store.duelLive, no viaja a la nube): si la app se cierra a medias,
+// al volver se anula en el servidor y se devuelve la apuesta
+function setDuelLive(d) { store.duelLive = d ? { id: d.id, bet: d.bet, role: d.role } : null; save(); }
+async function duelRecover() {
+  const d = store.duelLive;
+  if (!d || duel || !net.online) return;
+  let r; try { r = await (d.role === 'a' ? net.duelCancel(me(), d.id) : net.duelRelease(me(), d.id)); } catch { return; }   // sin red: se reintenta la próxima vez
+  setDuelLive(null);
+  if (r && r.ok && d.bet) { addCoins(d.bet); message('⚔️', 'DUELO SIN TERMINAR', `Cerraste el juego en mitad de un duelo: queda anulado.<br>Te devolvemos la apuesta: ${rewardText({ gold: d.bet })}`); }
+}
 let duel = null;        // duelo en pista: {id, seed, bet, role: 'a' | 'b', a: {name, time, ghost, car, avatar}}
 let duelBet = 100, duelTab = 'open', duelData = null;
 $('bDuelBack').onclick = () => openHome();
@@ -1947,8 +1967,8 @@ async function duelSettle(mine) {
     d.seen = true;
     if (d.status === 'expired') { if (d.bet) { addCoins(d.bet); } message('⌛', 'DUELO CADUCADO', `Nadie aceptó tu duelo en 48 h.${d.bet ? `<br>Te devolvemos la apuesta: ${rewardText({ gold: d.bet })}` : ''}`); continue; }
     if (d.draw) { store.duelS.d++; if (d.bet) addCoins(d.bet); save(); message('🤝', 'EMPATE EN EL DUELO', `${d.rival} ha hecho exactamente tu tiempo (${fmt(d.time / 1000)}).${d.bet ? `<br>Apuesta devuelta: ${rewardText({ gold: d.bet })}` : ''}`); }
-    else if (d.won) { store.duelS.w++; grant({ gold: d.bet * 2, pts: 20 }); chime(); message('⚔️', '¡DUELO GANADO!', `${d.rival} no ha podido con tu ${fmt(d.time / 1000)} (hizo ${fmt(d.rivalTime / 1000)}).${d.bet ? `<br>${rewardText({ gold: d.bet * 2 })}` : ''}<br><span class="muted">+20 puntos de pase</span>`); }
-    else { store.duelS.l++; save(); message('💀', 'DUELO PERDIDO', `${d.rival} ha batido tu ${fmt(d.time / 1000)} con ${fmt(d.rivalTime / 1000)}.${d.bet ? `<br>Pierdes la apuesta de ${d.bet}` : ''}`); }
+    else if (d.won) { store.duelS.w++; grant({ gold: d.bet * 2, pts: 20 }); chime(); message('⚔️', '¡DUELO GANADO!', `${d.rival} no ha podido con tu ${fmtVs(d.time, d.rivalTime)} (hizo ${fmtVs(d.rivalTime, d.time)}).${d.bet ? `<br>${rewardText({ gold: d.bet * 2 })}` : ''}<br><span class="muted">+20 puntos de pase</span>`); }
+    else { store.duelS.l++; save(); message('💀', 'DUELO PERDIDO', `${d.rival} ha batido tu ${fmtVs(d.time, d.rivalTime)} con ${fmtVs(d.rivalTime, d.time)}.${d.bet ? `<br>Pierdes la apuesta de ${d.bet}` : ''}`); }
   }
 }
 function renderDuels() {
@@ -1998,31 +2018,33 @@ function renderDuels() {
     let sub, right = null;
     if (d.status === 'open') { sub = `Esperando rival${d.target ? ` (${d.target})` : ''} · tu tiempo ${fmt(d.time / 1000)}${d.bet ? ` · apuesta ${d.bet}` : ''}`; right = btn('CANCELAR', 'bbtn', () => cancelDuel(d)); }
     else if (d.status === 'taken') sub = `${d.rival || 'Alguien'} lo está corriendo ahora · tu tiempo ${fmt(d.time / 1000)}`;
-    else if (d.status === 'done') sub = d.draw ? `Empate con ${d.rival} · ${fmt(d.time / 1000)}` : d.won ? `✅ Ganado a ${d.rival} · ${fmt(d.time / 1000)} vs ${fmt(d.rivalTime / 1000)}${d.bet ? ` · +${d.bet * 2}` : ''}` : `❌ Perdido contra ${d.rival} · ${fmt(d.time / 1000)} vs ${fmt(d.rivalTime / 1000)}${d.bet ? ` · −${d.bet}` : ''}`;
+    else if (d.status === 'done') sub = d.draw ? `Empate con ${d.rival} · ${fmt(d.time / 1000)}` : d.won ? `✅ Ganado a ${d.rival} · ${fmtVs(d.time, d.rivalTime)} vs ${fmtVs(d.rivalTime, d.time)}${d.bet ? ` · +${d.bet * 2}` : ''}` : `❌ Perdido contra ${d.rival} · ${fmtVs(d.time, d.rivalTime)} vs ${fmtVs(d.rivalTime, d.time)}${d.bet ? ` · −${d.bet}` : ''}`;
     else sub = 'Caducado (48 h sin rival)';
     card(store.avatar, d.status === 'done' ? (d.won ? 'Victoria' : d.draw ? 'Empate' : 'Derrota') : d.status === 'open' ? 'Abierto' : d.status === 'taken' ? 'En juego' : 'Caducado', sub, right);
   }
   if (duelData.played.length) el('avh muted', 'Aceptados por ti').style.marginTop = '10px';
-  for (const d of duelData.played) card(d.avatar, `${d.draw ? 'Empate' : d.won ? 'Victoria' : 'Derrota'} contra ${d.name}`, `${fmt(d.myTime / 1000)} vs ${fmt(d.time / 1000)}${d.bet ? ` · ${d.won ? '+' + d.bet * 2 : d.draw ? 'devuelta' : '−' + d.bet}` : ''}`);
+  for (const d of duelData.played) card(d.avatar, `${d.draw ? 'Empate' : d.won ? 'Victoria' : 'Derrota'} contra ${d.name}`, `${fmtVs(d.myTime, d.time)} vs ${fmtVs(d.time, d.myTime)}${d.bet ? ` · ${d.won ? '+' + d.bet * 2 : d.draw ? 'devuelta' : '−' + d.bet}` : ''}`);
 }
 async function createDuel(bet, target) {
+  if (!DUEL_AUTO_OK) { toast('El piloto automático no puede correr duelos'); return; }
   if (store.coins < bet) { toast('No tienes oro suficiente para esa apuesta'); return; }
   toast('Preparando el duelo…');
   let r; try { r = await net.duelOpen(me(), bet, target); } catch { toast('Sin conexión. Prueba otra vez.'); return; }
   if (!r || !r.ok) { toast(r && r.error === 'notarget' ? `No existe ningún piloto «${target}»` : r && r.error === 'self' ? 'No puedes retarte a ti mismo' : r && r.error === 'toomany' ? 'Ya tienes 5 duelos abiertos' : 'No se pudo crear el duelo'); return; }
   if (bet) addCoins(-bet);
-  duel = { id: r.id, seed: r.seed, bet, role: 'a', target: r.target };
+  duel = { id: r.id, seed: r.seed, bet, role: 'a', target: r.target }; setDuelLive(duel);
   useTR(getDuelTR(r.seed));
   rival = { ...cpuRival(TR), auto: false };   // referencia: la máquina
   startRace();
 }
 async function acceptDuel(d) {
+  if (!DUEL_AUTO_OK) { toast('El piloto automático no puede correr duelos'); return; }
   if (store.coins < d.bet) { toast('No tienes oro suficiente para esa apuesta'); return; }
   toast('Preparando el duelo…');
   let r; try { r = await net.duelAccept(me(), d.id); } catch { toast('Sin conexión. Prueba otra vez.'); return; }
   if (!r || !r.ok) { toast('Ese duelo ya no está disponible'); loadDuels(); return; }
   if (r.bet) addCoins(-r.bet);
-  duel = { id: r.id, seed: r.seed, bet: r.bet, role: 'b', a: { name: r.name, time: r.time, ghost: r.ghost, car: r.car | 0, avatar: r.avatar | 0 } };
+  duel = { id: r.id, seed: r.seed, bet: r.bet, role: 'b', a: { name: r.name, time: r.time, ghost: r.ghost, car: r.car | 0, avatar: r.avatar | 0 } }; setDuelLive(duel);
   useTR(getDuelTR(r.seed));
   rival = { name: r.name, time: r.time, ghost: Array.isArray(r.ghost) ? r.ghost : null, car: r.car | 0, avatar: r.avatar | 0 };
   startRace();
@@ -2035,10 +2057,11 @@ async function cancelDuel(d) {
 function abandonDuel() {
   const d = duel; duel = null;
   if (!d) return;
-  if (d.bet) addCoins(d.bet);
-  (d.role === 'a' ? net.duelCancel(me(), d.id) : net.duelRelease(me(), d.id)).catch(() => {});
+  // la apuesta solo vuelve si el servidor anula el duelo; sin red queda en duelLive y se reintenta al volver a abrir
+  (d.role === 'a' ? net.duelCancel(me(), d.id) : net.duelRelease(me(), d.id))
+    .then((r) => { setDuelLive(null); if (r && r.ok && d.bet) addCoins(d.bet); }).catch(() => {});
   useTR(mode === 'gp' ? getGp(gpShown()) : getT(day));
-  toast(d.bet ? 'Duelo anulado · apuesta devuelta' : 'Duelo anulado');
+  toast(d.bet ? 'Duelo anulado · se devuelve la apuesta' : 'Duelo anulado');
 }
 // al cruzar la meta en un duelo
 async function duelAfterRace(ms) {
@@ -2047,17 +2070,17 @@ async function duelAfterRace(ms) {
   if (!d) return;
   try {
     if (d.role === 'a') {
-      const r = await net.duelPost(me(), d.id, ms, ghostRec, store.veh, store.avatar);
+      const r = await net.duelPost(me(), d.id, ms, ghostRec, store.veh, store.avatar); setDuelLive(null);
       if (r && r.ok) place.textContent = d.target ? `Reto enviado a ${d.target} · ${d.bet ? `apuesta ${d.bet}` : 'sin apuesta'} · te avisaremos del resultado` : `Duelo abierto · ${d.bet ? `apuesta ${d.bet}` : 'sin apuesta'} · en cuanto alguien lo corra verás el resultado`;
       else { if (d.bet) addCoins(d.bet); place.textContent = 'No se pudo registrar el duelo: apuesta devuelta'; }
     } else {
-      const r = await net.duelFinish(me(), d.id, ms, ghostRec, store.veh, store.avatar);
+      const r = await net.duelFinish(me(), d.id, ms, ghostRec, store.veh, store.avatar); setDuelLive(null);
       if (!r || !r.ok) { if (d.bet) addCoins(d.bet); place.textContent = 'El duelo ya no era válido: apuesta devuelta'; }
       else if (r.draw) { store.duelS.d++; if (d.bet) addCoins(d.bet); save(); place.textContent = `🤝 Empate con ${d.a.name}: mismo tiempo${d.bet ? ' · apuesta devuelta' : ''}`; }
       else if (r.won) { store.duelS.w++; grant({ gold: d.bet * 2, pts: 20 }); chime(); place.innerHTML = `⚔️ ¡HAS GANADO EL DUELO a ${d.a.name}! ${d.bet ? rewardText({ gold: d.bet * 2 }) : ''} · +20 puntos de pase`; }
-      else { store.duelS.l++; save(); place.textContent = `💀 Has perdido el duelo: ${d.a.name} hizo ${fmt(d.a.time / 1000)}${d.bet ? ` · pierdes ${d.bet}` : ''}`; }
+      else { store.duelS.l++; save(); place.textContent = `💀 Has perdido el duelo: ${d.a.name} hizo ${fmtVs(d.a.time, ms)}${d.bet ? ` · pierdes ${d.bet}` : ''}`; }
     }
-  } catch { if (d.bet) addCoins(d.bet); place.textContent = 'Sin conexión: el duelo no cuenta y la apuesta se devuelve'; }
+  } catch { store.duelLive = { id: d.id, bet: d.bet, role: d.role }; save(); place.textContent = 'Sin conexión: el duelo no cuenta; la apuesta se devolverá al recuperar la conexión'; duelRecover(); }
   useTR(mode === 'gp' ? getGp(gpShown()) : getT(day));
   duelData = null;
 }
@@ -2066,5 +2089,5 @@ async function duelAfterRace(ms) {
 layout();
 { const p = worldAt(T, 0, 0); cam.x = p.x; cam.y = p.y; }
 openHome();
-syncCloud().then(flushPending).then(settleAll).then(loadDuels);
+syncCloud().then(flushPending).then(settleAll).then(duelRecover).then(loadDuels);
 requestAnimationFrame(frame);

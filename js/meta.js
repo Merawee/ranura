@@ -23,7 +23,7 @@ export const MISSIONS = [
   { id: 'master', name: 'Consigue la medalla Maestro', ev: 'medal3', goal: 1, gold: 100, pink: 20 },
   { id: 'beat', name: 'Bate tu propio récord del día', ev: 'beat', goal: 1, gold: 60 },
   { id: 'beat2', name: 'Bate tu récord del día 2 veces', ev: 'beat', goal: 2, gold: 110 },
-  { id: 'ghost', name: 'Gana al rival de arriba', ev: 'ghost', goal: 1, gold: 80 },
+  { id: 'ghost', name: 'Gana al rival de arriba (si vas 1.º, al 2.º)', ev: 'ghost', goal: 1, gold: 80 },
   { id: 'laps10', name: 'Corre 10 vueltas', ev: 'laps', goal: 10, pink: 40 },
   { id: 'spend300', name: 'Gasta 300 monedas en la tienda', ev: 'spend', goal: 300, pink: 30 },
   { id: 'gift', name: 'Abre un regalo', ev: 'gift', goal: 1, gold: 30 },
@@ -136,9 +136,9 @@ export function markOffer(store, day, i) {
 }
 
 // ---------- pase de temporada ----------
-// Una temporada por mes. Puntos: carreras (5 + 5 por nivel de medalla), misiones, racha. 30 niveles de 100 puntos,
+// Una temporada por mes. Puntos: carreras (5 + 5 por nivel de medalla), misiones, racha. 30 niveles de 150 puntos (100 hasta el 2026-12-05: un jugador diario lo acababa en 18 días),
 // todos gratis. Premios: oro/rosas, diamantes (7, 14, 21, 28), estela (5, 15, 25), vehículo (10, 20) y legendario (30).
-export const PASS_LEVELS = 30, PASS_STEP = 100;
+export const PASS_LEVELS = 30, PASS_STEP = 150;
 export const seasonOf = (day) => day.slice(0, 7);
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 export const seasonName = (s) => `${MONTHS[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}`;
