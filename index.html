@@ -294,6 +294,41 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 @keyframes fpop{0%{transform:translateY(60vh) scale(.2);opacity:0}30%{transform:translateY(25vh) scale(1.6);opacity:1}100%{transform:translateY(20vh) scale(2.4);opacity:0}}
 @keyframes fshoot{from{transform:translate(0,0) rotate(-20deg);opacity:1}to{transform:translate(-60vw,110vh) rotate(-20deg);opacity:0}}
 @keyframes fflash{0%{opacity:.7}15%{opacity:0}30%{opacity:.5}45%{opacity:0}100%{opacity:0}}
+
+/* ---------- inicio: tema neón morado (2026-12-04) ---------- */
+#home{--neo:#ff4fd8;--neo2:#b56bff;--deep:rgba(38,10,78,.82);--deep2:rgba(70,22,130,.85)}
+#home::before{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(60,10,110,.55),rgba(60,10,110,0) 24%,rgba(60,10,110,0) 70%,rgba(40,6,80,.6));z-index:-1}
+#top{background:linear-gradient(rgba(42,8,90,.92),rgba(42,8,90,.55) 75%,rgba(42,8,90,0));box-shadow:none;padding-bottom:10px}
+#tourName{color:#ffd0f6;font-size:14px;letter-spacing:.06em;text-shadow:0 0 8px rgba(255,79,216,.7)}
+#tourClock{font-size:30px;letter-spacing:.02em;text-shadow:0 0 10px rgba(181,107,255,.9),0 2px 0 rgba(0,0,0,.4)}
+#bSet{width:46px;height:46px;border-radius:14px;font-size:26px;background:linear-gradient(#8a4dff,#5a22c8);box-shadow:0 0 0 2px #c9a2ff inset,0 0 12px rgba(181,107,255,.8),0 3px 0 #2c0a6b}
+.wallet .coins{background:var(--deep);border:1.5px solid rgba(201,162,255,.75);box-shadow:0 0 8px rgba(181,107,255,.55);min-width:72px;justify-content:space-between;padding:2px 9px 1px 5px}
+#modes{gap:8px;padding:4px 10px 0}
+#modes .chip{background:linear-gradient(var(--deep2),var(--deep));color:#fff;font-size:13px;letter-spacing:.03em;border-radius:14px;padding:8px 6px 6px;border:1.5px solid rgba(201,162,255,.7);box-shadow:0 0 10px rgba(181,107,255,.45),0 3px 0 rgba(20,0,50,.6)}
+#modes .chip.sel{background:linear-gradient(#7d2fe0,#4b14a8);color:#fff;border-color:var(--neo);box-shadow:0 0 14px var(--neo),0 0 0 1px #ffd0f6 inset,0 3px 0 rgba(20,0,50,.6)}
+#bubbles{top:14px;gap:9px}
+.bub{background:linear-gradient(90deg,rgba(34,8,72,.9),rgba(70,22,130,.82));color:#fff;border:1.5px solid rgba(201,162,255,.55);box-shadow:0 0 10px rgba(181,107,255,.35),0 3px 0 rgba(15,0,40,.55);padding:3px 16px 3px 5px;gap:8px;border-radius:16px}
+.bub .ps{width:26px;height:26px;background:#140530;color:#fff;border:2px solid #fff;font-size:14px}
+.bub .ps.p1{background:#140530;border-color:#ffd23f;color:#ffd23f}.bub .ps.p2{background:#140530;border-color:#d7dde6}.bub .ps.p3{background:#8a1020;border-color:#ff8a8a}
+.bub img{width:38px;height:38px;box-shadow:0 0 0 2px rgba(255,255,255,.85)}
+.bub .nm{color:#f1e4ff;font-size:12px;max-width:110px}
+.bub .tm{font-size:19px;text-shadow:0 1px 0 rgba(0,0,0,.4)}
+.bub.me{background:linear-gradient(90deg,rgba(120,20,140,.92),rgba(200,40,170,.85));border-color:var(--neo);box-shadow:0 0 12px var(--neo),0 3px 0 rgba(15,0,40,.55)}
+.bub.cpu{background:linear-gradient(90deg,rgba(20,20,60,.85),rgba(40,40,100,.75))}
+#side{gap:7px;top:8px}
+.rbtn{width:60px;height:58px;border-radius:14px;background:linear-gradient(#6a2bd6,#3a0f8f);border:1.5px solid rgba(255,140,230,.75);box-shadow:0 0 10px rgba(255,79,216,.5),0 3px 0 #1e0550;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding-top:2px;font-size:26px;line-height:1}
+.rbtn small{position:static;transform:none;font-size:10px;letter-spacing:-.01em;margin-top:3px;line-height:1;text-shadow:0 1px 2px rgba(0,0,0,.7)}
+.rbtn img{width:32px;height:32px}
+#homeBot{background:linear-gradient(rgba(40,6,80,0),rgba(40,6,80,.7) 45%);padding-top:14px}
+#myTries{font-size:15px;color:#fff;text-shadow:0 0 8px rgba(181,107,255,.9),0 1px 3px #000}
+#raceRow{display:flex;align-items:center;gap:6px}
+#raceRow .chev{flex:none;width:34px;height:44px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 44'%3E%3Cg fill='none' stroke='%237fd6ff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 22l12 16'/%3E%3Cpath d='M30 6 18 22l12 16' opacity='.7'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;filter:drop-shadow(0 0 5px #4fb8ff);animation:chev 1.2s ease-in-out infinite}
+#raceRow .chev.r{transform:scaleX(-1);animation-name:chevr}
+@keyframes chev{50%{translate:-4px 0;opacity:.75}}
+@keyframes chevr{50%{translate:4px 0;opacity:.75}}
+#bRace{flex:1;background:linear-gradient(#d63cff 0%,#9b1fe0 50%,#6d0fc0 100%);border:2.5px solid #ff8af0;border-radius:20px;box-shadow:0 0 18px var(--neo),0 0 0 2px rgba(255,255,255,.25) inset,0 5px 0 #3b0680;font-size:30px;padding:12px 0 9px;letter-spacing:.08em;text-shadow:0 2px 0 rgba(60,0,90,.6),0 0 10px rgba(255,255,255,.5)}
+#bRace:active{transform:translateY(3px);box-shadow:0 0 12px var(--neo),0 2px 0 #3b0680}
+#bRace[disabled]{font-size:22px}
 </style>
 </head>
 <body>
@@ -320,7 +355,7 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
   <div id="homeBot">
     <div id="myInfo"></div>
     <div id="myTries"></div>
-    <button class="gbtn" id="bRace">CORRER</button>
+    <div id="raceRow"><span class="chev l" aria-hidden="true"></span><button class="gbtn" id="bRace">CORRER</button><span class="chev r" aria-hidden="true"></span></div>
   </div>
 </div>
 
@@ -495,6 +530,6 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 </div>
 
 <div id="toast"></div>
-<script type="module" src="js/main.js?v=20261205b"></script>
+<script type="module" src="js/main.js?v=20261205c"></script>
 </body>
 </html>
