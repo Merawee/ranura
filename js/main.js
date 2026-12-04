@@ -611,7 +611,7 @@ async function finishMode() {
     const r = improved ? await submitScore(surv ? dist : ms) : await net.rank(me(), TR.id);
     if (r && r.rank) $('rPlace').textContent = `Puesto ${r.rank} de ${r.total} hoy`;
     loadBoard(TR.id);
-  } catch {}
+  } catch { if (improved) { store.pending = true; save(); } }   // sin red: se reenvía al volver (flushPending)
 }
 async function submitScore(ms) {
   const p = pb();
@@ -626,10 +626,10 @@ async function flushPending() {
   if (!net.online || !store.pending || !store.name) return;
   try {
     await net.register(me(), store.name, store.avatar);   // por si el registro se quedó sin hacer
-    const ids = [trackId(day)]; if (gpActive()) ids.push(gpId(gpSat(day)));
+    const ids = [trackId(day), 'sv' + ymd(day), 'fp' + ymd(day)]; if (gpActive()) ids.push(gpId(gpSat(day)));
     for (const id of ids) {
       const p = store.pb[id];
-      if (!p || !p.ghost) continue;
+      if (!p || (!p.ghost && !id.startsWith('sv'))) continue;   // la supervivencia no lleva fantasma (solo metros)
       let r = await net.submit(me(), id, p.ms, store.veh, store.avatar, p.ghost);
       if (r && r.error === 'noplayer') { await net.register(me(), store.name, store.avatar); await net.submit(me(), id, p.ms, store.veh, store.avatar, p.ghost); }
     }
