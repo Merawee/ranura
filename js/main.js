@@ -1,6 +1,6 @@
 import { buildTrack, buildSurvival, worldAt, onBridge, W } from './track.js?v=20261206a';
 import { STEP, LAPS, P as PHYS, newCar, step, makeBot, simulateBot, brakeBudget } from './physics.js?v=20261206c';
-import * as story from './story.js?v=20261206a';
+import * as story from './story.js?v=20261206g';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js?v=20261206a';
 import { VEH, CATS, FREE, LEGS, RARITY, RAR_ORDER, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, CUST_COLORS, CUST_EXTRAS, CUST_TIRES, CUST_GLASS, CUST_TRAILS, customVeh, wheeled, PAINTS, PAINT_MAP } from './vehicles.js?v=20261204e';
 import * as net from './net.js?v=20261206d';
@@ -1163,7 +1163,7 @@ function renderStory(scroll) {
   const st = store.story, top = story.frontier(st);
   $('stCount').textContent = `★ ${story.totalStars(st)} de ${story.STORY_N * 3}`;
   const list = $('stList'); list.textContent = '';
-  const last = Math.min(story.STORY_N, Math.ceil(top / story.PER_CH) * story.PER_CH + story.PER_CH);   // hasta el capítulo siguiente al actual
+  const last = story.STORY_N;   // se ven todos los niveles (los no abiertos, con candado)
   let grid = null, selEl = null;
   for (let n = 1; n <= last; n++) {
     if ((n - 1) % story.PER_CH === 0) {

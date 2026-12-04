@@ -1,7 +1,7 @@
 // Modo historia (2026-12-05, a petición del usuario): 300 niveles cortos y fijos, ordenados por dificultad,
 // con 1–3 estrellas. Solo datos, sin DOM. Cada nivel es siempre el mismo circuito (semilla 'historia-N'):
 // nunca cambiar la semilla ni el tamaño de un nivel, porque las estrellas ya ganadas dejarían de tener sentido.
-export const STORY_N = 300;
+export const STORY_N = 100;   // 100 por ahora (usuario, 2026-12-04); FROM guarda 300 por si se amplía
 export const PER_CH = 10;   // niveles por capítulo
 // intento de generación que funciona para cada nivel (2 cifras base 36), para que se cree al instante
 const FROM = '000f00051a01090008050d0h0i0c0100010106041b02094e1l0c0201010i0a0323550000020c0d0m000c012j00000005040402180a022m0b0k0z0133072n0r01000q000601000501010b0i020x6z0n08050302021003010h010f060003061702010404680b04070e0f0401050e0203000k030m00040m0800130o0205190104010200022u3q000400010f36060301041i00010d0c0003010200050k0t1z04240i052e01000206030u01020w00061o00013k024n050e0d0200000100000h024f00050e01031v0000040d090025030503040629000i00010304020a011k1l000701010403010d051m0003020i0a01052x0g000r030e031r0004060202031l080c020301027g050102001e000501010805000p0f05000t020k020n040004030106000o0p0k0001050f04024l010d';
@@ -28,12 +28,13 @@ export function twistText(d) {
 }
 // estrellas de un resultado (0 = fallado)
 export const starsFor = (time, th2, th3) => (time <= th3 ? 3 : time <= th2 ? 2 : 1);
-// premio por estrellas nuevas en un nivel: 15 de oro por estrella; la 3.ª vez de 3 estrellas, 10 rosas;
+// premio por estrellas nuevas en un nivel: 5 de oro por estrella (con los 5 de cada carrera, como mucho 20
+// por nivel: pedido del usuario 2026-12-04, antes 15 por estrella); la 1.ª vez de 3 estrellas, 10 rosas;
 // al completar por primera vez un nivel múltiplo de 10 (fin de capítulo), 200 de oro y 1 diamante
 export function storyReward(n, prev, now) {
   const r = { gold: 0, pink: 0, gems: 0 };
   if (now <= prev) return r;
-  r.gold = (now - prev) * 15;
+  r.gold = (now - prev) * 5;
   if (now === 3) r.pink += 10;
   if (prev === 0 && n % PER_CH === 0) { r.gold += 200; r.gems += 1; }
   return r;
