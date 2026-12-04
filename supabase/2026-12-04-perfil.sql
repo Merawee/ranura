@@ -10,8 +10,8 @@ returns json language sql stable security definer set search_path = public as $$
     'meds', coalesce(s.data->'meds', '[0,0,0]'::jsonb),
     'weekWins', coalesce((s.data->>'weekWins')::int, 0),
     'owned', coalesce(s.data->'owned', '[]'::jsonb),
-    'fav', coalesce(s.data->'fav', s.data->'veh'),
-    'cust', s.data->'cust'->(coalesce(s.data->>'fav', s.data->>'veh')),
+    'fav', s.data->'fav',
+    'cust', s.data->'cust'->(s.data->>'fav'),
     'days', (select count(*) from public.scores sc where sc.player_id = p.id))
   from public.players p left join public.saves s on s.player_id = p.id
   where p.id = p_id

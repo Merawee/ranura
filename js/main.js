@@ -854,14 +854,18 @@ async function loadProfile(r) {
   if (!id || r.cpu || r.robot) return;
   let p = null;
   if (id === store.id) p = { xp: store.xp, races: store.races, cups: store.cups, meds: store.meds, weekWins: store.weekWins, owned: store.owned,
-    fav: store.fav ?? store.veh, cust: store.cust[store.fav ?? store.veh], days: Object.values(store.hist).filter((h) => h.day).length };
+    fav: store.fav, cust: store.cust[store.fav], days: Object.values(store.hist).filter((h) => h.day).length };
   else if (net.online) { try { p = await net.profile(id); } catch {} if (!p || !p.ok) return; }
   if (!p || rvRow !== r) return;
-  const v = VEH[p.fav | 0] || VEH[0], owned = p.owned || [], cups = p.cups || [0, 0, 0], meds = p.meds || [0, 0, 0];
-  rvProfVeh = customVeh(v, p.cust || null);
+  // solo el favorito elegido en el garaje (nunca el vehículo en uso)
+  const v = p.fav != null ? VEH[p.fav | 0] : null, owned = p.owned || [], cups = p.cups || [0, 0, 0], meds = p.meds || [0, 0, 0];
+  rvProfVeh = v ? customVeh(v, p.cust || null) : null;
+  $('rvCar').classList.toggle('hide', !v);
   $('rvFav').innerHTML = '';
-  const rb = document.createElement('span'); rb.className = 'rb'; rb.style.background = RARITY[v.rar].col; rb.textContent = RARITY[v.rar].name;
-  $('rvFav').append(`★ Favorito: ${v.name} `, rb);
+  if (v) {
+    const rb = document.createElement('span'); rb.className = 'rb'; rb.style.background = RARITY[v.rar].col; rb.textContent = RARITY[v.rar].name;
+    $('rvFav').append(`★ Favorito: ${v.name} `, rb);
+  } else $('rvFav').textContent = '☆ Sin coche favorito';
   const st = $('rvStats'); st.textContent = '';
   const legs = owned.filter((i) => VEH[i] && VEH[i].leg).length;
   for (const [t, val] of [['NIVEL', levelInfo(p.xp | 0).lv], ['CARRERAS', p.races | 0], ['DÍAS', p.days | 0],
