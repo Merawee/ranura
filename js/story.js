@@ -1,0 +1,44 @@
+// Modo historia (2026-12-05, a petición del usuario): 300 niveles cortos y fijos, ordenados por dificultad,
+// con 1–3 estrellas. Solo datos, sin DOM. Cada nivel es siempre el mismo circuito (semilla 'historia-N'):
+// nunca cambiar la semilla ni el tamaño de un nivel, porque las estrellas ya ganadas dejarían de tener sentido.
+export const STORY_N = 300;
+export const PER_CH = 10;   // niveles por capítulo
+// intento de generación que funciona para cada nivel (2 cifras base 36), para que se cree al instante
+const FROM = '000f00051a01090008050d0h0i0c0100010106041b02094e1l0c0201010i0a0323550000020c0d0m000c012j00000005040402180a022m0b0k0z0133072n0r01000q000601000501010b0i020x6z0n08050302021003010h010f060003061702010404680b04070e0f0401050e0203000k030m00040m0800130o0205190104010200022u3q000400010f36060301041i00010d0c0003010200050k0t1z04240i052e01000206030u01020w00061o00013k024n050e0d0200000100000h024f00050e01031v0000040d090025030503040629000i00010304020a011k1l000701010403010d051m0003020i0a01052x0g000r030e031r0004060202031l080c020301027g050102001e000501010805000p0f05000t020k020n040004030106000o0p0k0001050f04024l010d';
+
+// Giros de algunos niveles: brake = frenos contados, clean = salirse es perder, night = de noche siempre
+export function levelDef(n) {
+  const size = n <= 15 ? 'sprint' : n <= 90 ? 'pro' : n % 2 ? 'pro' : 'gp';
+  const laps = n >= 150 ? 2 : 1;
+  const brake = n >= 5 && n % 5 === 0;
+  const clean = n >= 7 && n % 7 === 0;
+  const night = n >= 6 && n % 4 === 2;
+  // estrellas: ★ terminar · ★★ y ★★★ por debajo del tiempo de la máquina × f2 / f3 (más exigente al avanzar).
+  // Medido: a fondo sin soltar se tarda 1,06–1,38 × la máquina (con salidas); un piloto fino, 0,95–0,99.
+  const [f2, f3] = n <= 10 ? [1.12, 1.03] : n <= 40 ? [1.09, 1.01] : n <= 120 ? [1.07, 0.995] : [1.06, 0.985];
+  return { n, seed: 'historia-' + n, size, laps, brake, clean, night, f2, f3, from: n <= STORY_N ? parseInt(FROM.slice(2 * n - 2, 2 * n), 36) : 0 };
+}
+export const twistIcons = (d) => (d.brake ? '🛑' : '') + (d.clean ? '🚫' : '') + (d.night ? '🌙' : '');
+export function twistText(d) {
+  const t = [];
+  if (d.brake) t.push('🛑 Frenos contados');
+  if (d.clean) t.push('🚫 Si te sales, pierdes');
+  if (d.night) t.push('🌙 De noche');
+  return t.join(' · ');
+}
+// estrellas de un resultado (0 = fallado)
+export const starsFor = (time, th2, th3) => (time <= th3 ? 3 : time <= th2 ? 2 : 1);
+// premio por estrellas nuevas en un nivel: 15 de oro por estrella; la 3.ª vez de 3 estrellas, 10 rosas;
+// al completar por primera vez un nivel múltiplo de 10 (fin de capítulo), 200 de oro y 1 diamante
+export function storyReward(n, prev, now) {
+  const r = { gold: 0, pink: 0, gems: 0 };
+  if (now <= prev) return r;
+  r.gold = (now - prev) * 15;
+  if (now === 3) r.pink += 10;
+  if (prev === 0 && n % PER_CH === 0) { r.gold += 200; r.gems += 1; }
+  return r;
+}
+export const unlocked = (st, n) => n === 1 || (st.s[n - 1] | 0) > 0;
+export const totalStars = (st) => Object.values(st.s).reduce((a, b) => a + (b | 0), 0);
+// último nivel desbloqueado
+export function frontier(st) { let n = 1; while (n < STORY_N && (st.s[n] | 0) > 0) n++; return n; }

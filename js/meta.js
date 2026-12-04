@@ -1,7 +1,7 @@
 // Progresión (2026-12-04, a petición del usuario): misiones diarias, racha de días, cofres por nivel,
 // oferta del día, pase de temporada y la tercera moneda (diamantes). Solo lógica de datos, sin DOM:
 // main.js aplica los premios que devuelven estas funciones. Todo vive en `store` (local y nube).
-import { hashStr, mulberry32 } from './track.js?v=20261205a';
+import { hashStr, mulberry32 } from './track.js?v=20261206a';
 import { VEH, RAR_ORDER } from './vehicles.js?v=20261204e';
 import { TRAILS } from './trails.js?v=20261204a';
 

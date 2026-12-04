@@ -4,7 +4,7 @@
 //  - libre: el coche se mueve por los 3 carriles. Si va demasiado rápido en una
 //    curva se abre hacia fuera; al soltar en una curva se cierra hacia dentro
 //    (por dentro el recorrido es más corto). Con gas y agarre mantiene su carril.
-import { W, DS, sample } from './track.js?v=20261205a';
+import { W, DS, sample } from './track.js?v=20261206a';
 
 export const STEP = 1 / 240;
 export const LAPS = 2;
@@ -41,7 +41,9 @@ export function step(t, c, throttle) {
     return null;
   }
   // velocidad longitudinal
-  if (throttle) c.v += (P.ACC * (1 - c.v / P.VMAX) - P.ROLL * c.v) * dt;
+  // t.vmaxAt (solo Supervivencia, 2026-12-05): velocidad máxima que sube con la distancia. Los demás circuitos no lo tienen.
+  const VM = t.vmaxAt ? t.vmaxAt(c.s) : P.VMAX;
+  if (throttle) c.v += (P.ACC * (1 - c.v / VM) - P.ROLL * c.v) * dt;
   else c.v -= (P.BRAKE + P.DRAG * c.v) * dt;
   if (c.v < 0) c.v = 0;
 
@@ -130,4 +132,32 @@ export function simulateBot(t) {
   }
   const f = (goal - prev) / Math.max(1e-6, c.s - prev);
   return { time: (ticks - 1 + f) * STEP, ghost };
+}
+
+// Sin frenos (2026-12-05): cuántas veces hace falta soltar. Un piloto con histéresis (suelta hasta bajar
+// HYS por debajo del límite y vuelve a acelerar) cuenta sus frenadas; el cupo es eso con margen.
+export function brakeBudget(t, slack = 1.2, extra = 2, HYS = 150) {
+  const c = newCar(), bot = makeBot(t, 0.95), goal = t.L * (t.laps || LAPS);
+  let ticks = 0, braking = false, n = 0, lim = 0;
+  while (c.s < goal && ticks < 240 * 900) {
+    const want = bot(c);
+    if (!want && !braking) { braking = true; n++; lim = c.v - HYS; }
+    if (braking && c.v <= lim) braking = false;
+    step(t, c, !braking);
+    ticks++;
+  }
+  return { need: n, budget: Math.ceil(n * slack) + extra, crashes: c.crashes, time: ticks * STEP };
+}
+// comprueba que se puede terminar con `budget` frenadas sin salirse (misma estrategia)
+export function brakeCheck(t, budget, HYS = 150) {
+  const c = newCar(), bot = makeBot(t, 0.95), goal = t.L * (t.laps || LAPS);
+  let ticks = 0, braking = false, left = budget, lim = 0;
+  while (c.s < goal && ticks < 240 * 900) {
+    const want = bot(c);
+    if (!want && !braking && left > 0) { braking = true; left--; lim = c.v - HYS; }
+    if (braking && c.v <= lim) braking = false;
+    step(t, c, !braking);
+    ticks++;
+  }
+  return { ok: c.crashes === 0 && c.s >= goal, crashes: c.crashes, left };
 }

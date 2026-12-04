@@ -1,10 +1,11 @@
-import { buildTrack, worldAt, onBridge, W } from './track.js?v=20261205a';
-import { STEP, LAPS, newCar, step, makeBot, simulateBot } from './physics.js?v=20261205a';
-import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js?v=20261205a';
+import { buildTrack, buildSurvival, worldAt, onBridge, W } from './track.js?v=20261206a';
+import { STEP, LAPS, P as PHYS, newCar, step, makeBot, simulateBot, brakeBudget } from './physics.js?v=20261206a';
+import * as story from './story.js?v=20261206a';
+import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js?v=20261206a';
 import { VEH, CATS, FREE, LEGS, RARITY, RAR_ORDER, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, CUST_COLORS, CUST_EXTRAS, CUST_TIRES, CUST_GLASS, CUST_TRAILS, customVeh, wheeled, PAINTS, PAINT_MAP } from './vehicles.js?v=20261204e';
-import * as net from './net.js?v=20261204a';
+import * as net from './net.js?v=20261206a';
 import { TRAILS, TR_MAP, TR_CATS, LEGACY_TR, trailSim, trailDraw } from './trails.js?v=20261204a';
-import * as meta from './meta.js?v=20261205b';
+import * as meta from './meta.js?v=20261206a';
 import { ROBOTS } from './robots.js?v=20261203q';
 import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks, gpSat, nextGpSat, gpId, gpClosed, gpMap, GP_FIRST } from './maps.js?v=20261205a';
 
@@ -39,6 +40,7 @@ function fixStore() {
   // divisiones (2026-12-05, quitadas el 2026-12-04 a petición del usuario): se conservan los datos, ya no se usan
   store.div ||= 'bronce'; store.divs ||= {}; store.divs[weekStart(today())] ||= store.div;
   store.duelS ||= { w: 0, l: 0, d: 0 };   // duelos ganados, perdidos y empatados
+  store.story ||= { s: {}, t: {} };        // modo historia: estrellas (s) y mejor tiempo en ms (t) de cada nivel
   if (!store.owned.includes(store.veh)) store.veh = store.owned[0] ?? 0;
   // historial: cada entrada lleva su día. m1 es el 3 de diciembre; los mapas fijos m2–m6
   // de la versión anterior se quedan guardados pero ya no cuentan para copas.
@@ -48,6 +50,8 @@ function fixStore() {
   { const keep = new Set([today(), ...pastDays(14)].map(trackId)); for (const k of Object.keys(store.pb)) if (/^(m1|d\d{8})$/.test(k) && !keep.has(k)) delete store.pb[k]; }
   // los del Gran Premio se guardan 3 fines de semana; los de duelo no se guardan nunca
   { const lim = addDays(today(), -21).replace(/-/g, ''); for (const k of Object.keys(store.pb)) if (/^gp\d{8}$/.test(k) && k.slice(2) < lim) delete store.pb[k]; }
+  // Supervivencia y Freno prohibido: solo se guarda el récord del día
+  { const k = today().replace(/-/g, ''); for (const id of Object.keys(store.pb)) if (/^(sv|fp)\d{8}$/.test(id) && id.slice(2) !== k) delete store.pb[id]; }
   delete store.map; delete store.mode;
 }
 fixStore();
@@ -67,7 +71,7 @@ const me = () => ({ id: store.id, secret: store.secret });
 // Se entra con solo el nombre (decisión del usuario). El progreso viaja en saves.data con un
 // número de revisión: si otro dispositivo guardó antes, se mezclan las dos copias.
 const SYNC = ['name', 'avatar', 'veh', 'owned', 'coins', 'xp', 'races', 'pb', 'hist', 'meds', 'cups', 'giftAt', 'giftV', 'weeks', 'weekWins', 'cust', 'fav', 'tries', 'pink', 'trOwned', 'at',
-  'gems', 'streak', 'mis', 'chestLv', 'offers', 'pass', 'paints', 'titles', 'title', 'fx', 'fxOn', 'div', 'divs', 'duelS'];
+  'gems', 'streak', 'mis', 'chestLv', 'offers', 'pass', 'paints', 'titles', 'title', 'fx', 'fxOn', 'div', 'divs', 'duelS', 'story'];
 function snapshot() {
   const d = {};
   for (const k of SYNC) if (store[k] !== undefined) d[k] = store[k];
@@ -96,7 +100,8 @@ function mergeSave(a, b) {
     : { season: x.season, pts: Math.max(x.pts | 0, y.pts | 0), claimed: [...new Set([...x.claimed, ...y.claimed])] }; }
   for (const k of ['meds', 'cups']) m[k] = [0, 1, 2].map((i) => Math.max((a[k] || [])[i] || 0, (b[k] || [])[i] || 0));
   m.pb = { ...(b.pb || {}) };
-  for (const [k, p] of Object.entries(a.pb || {})) { const q = m.pb[k]; if (!q || p.ms < q.ms || (p.ms === q.ms && p.ghost && !q.ghost)) m.pb[k] = p; }
+  // en Supervivencia (sv…) el récord es la mayor distancia; en lo demás, el menor tiempo
+  for (const [k, p] of Object.entries(a.pb || {})) { const q = m.pb[k], better = k.startsWith('sv') ? q && p.ms > q.ms : q && p.ms < q.ms; if (!q || better || (p.ms === q.ms && p.ghost && !q.ghost)) m.pb[k] = p; }
   m.hist = { ...(b.hist || {}) };
   for (const [k, h] of Object.entries(a.hist || {})) {
     const q = m.hist[k]; if (!q) { m.hist[k] = h; continue; }
@@ -104,6 +109,10 @@ function mergeSave(a, b) {
     m.hist[k] = { ...q, ...h, medal: Math.max(h.medal || 0, q.medal || 0), ms: Math.min(h.ms ?? 1e9, q.ms ?? 1e9), final: !!(h.final || q.final), rank: f.rank, total: f.total };
   }
   m.weeks = { ...(b.weeks || {}), ...(a.weeks || {}) };
+  // historia: lo mejor de cada nivel (más estrellas, menor tiempo)
+  { const x = a.story || { s: {}, t: {} }, y = b.story || { s: {}, t: {} }; m.story = { s: { ...y.s }, t: { ...y.t } };
+    for (const [k, v] of Object.entries(x.s || {})) m.story.s[k] = Math.max(v | 0, m.story.s[k] | 0);
+    for (const [k, v] of Object.entries(x.t || {})) m.story.t[k] = m.story.t[k] ? Math.min(v, m.story.t[k]) : v; }
   return m;
 }
 function adopt(data, rev) {
@@ -167,24 +176,46 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sto
 const tracks = {}, shapes = {};
 // solo el trazado y el mundo (para nombres de días pasados); m = {id, day, seed, mode, from}
 function shapeOf(m) {
-  if (!shapes[m.id]) { const t = buildTrack(m.seed, m.mode, m.from); t.free = true; shapes[m.id] = { t, w: buildWorld(t) }; }
+  if (!shapes[m.id]) {
+    const t = m.surv ? buildSurvival(m.seed) : buildTrack(m.seed, m.mode, m.from); t.free = true;
+    if (m.laps) t.laps = m.laps;
+    if (m.surv) t.vmaxAt = survVmax;
+    shapes[m.id] = { t, w: buildWorld(t) };
+  }
   return shapes[m.id];
 }
+// Supervivencia: la velocidad máxima sube un 4 % por km, hasta +40 %
+const survVmax = (s) => PHYS.VMAX * (1 + Math.min(0.4, s / 1000 * 0.04));
 const getShape = (day) => shapeOf(mapForDay(day));
 function trOf(m, kind) {
   if (!tracks[m.id]) {
-    const { t, w } = shapeOf(m), bot = simulateBot(t);
-    tracks[m.id] = { id: m.id, day: m.day, kind, m, t, w, bot, ground: new Ground(t, w), th3: bot.time * 1.05, th2: bot.time * 1.17 };
+    const { t, w } = shapeOf(m), bot = m.surv ? { time: 0, ghost: [] } : simulateBot(t);
+    const tr = tracks[m.id] = { id: m.id, day: m.day, kind, m, t, w, bot, ground: new Ground(t, w), th3: bot.time * 1.05, th2: bot.time * 1.17 };
+    // Freno prohibido (y niveles de historia con frenos contados): cupo de frenadas; las estrellas se miden con ese estilo
+    let ref = bot.time;
+    if (kind === 'brake' || m.brake) { const bb = brakeBudget(t); tr.brakes = bb.budget; ref = Math.max(ref, bb.time); }
+    if (kind === 'story') { tr.level = m.level; tr.night = !!m.night; tr.clean = !!m.clean; tr.th2 = ref * m.f2; tr.th3 = ref * m.f3; }
   }
   return tracks[m.id];
 }
 const getT = (day) => trOf(mapForDay(day), 'day');
 const getGp = (sat) => trOf(gpMap(sat), 'gp');
 const getDuelTR = (seed) => trOf({ id: 'duel:' + seed, day: today(), seed, mode: 'duel', from: 0 }, 'duel');
+// Modos de 2026-12-05: Supervivencia (pista sin fin del día), Freno prohibido (mapa propio del día) e Historia (niveles fijos)
+const ymd = (d) => d.replace(/-/g, '');
+const getSurv = (d) => trOf({ id: 'sv' + ymd(d), day: d, seed: 'surv-' + d, surv: true }, 'surv');
+const getBrake = (d) => trOf({ id: 'fp' + ymd(d), day: d, seed: 'freno-' + d, mode: 'pro', from: 0 }, 'brake');
+const getStory = (n) => {
+  // solo se guarda en memoria el nivel que se mira (y el que está en pista)
+  for (const id of Object.keys(tracks)) if (/^st\d+$/.test(id) && id !== 'st' + n && id !== TR.id) { delete tracks[id]; delete shapes[id]; }
+  const L = story.levelDef(n); return trOf({ id: 'st' + n, day: today(), seed: L.seed, mode: L.size, from: L.from, laps: L.laps, brake: L.brake, night: L.night, clean: L.clean, level: n, f2: L.f2, f3: L.f3 }, 'story'); };
 let day = today();
 let TR = getT(day), T = TR.t;
 const laps = () => T.laps || LAPS;   // vueltas del circuito en pista (los del día: 2, GP: 5, duelo: 2)
-let mode = 'day';                    // qué se ve en el inicio: 'day' | 'gp' (los duelos van por su panel)
+let mode = 'day';                    // qué se ve en el inicio: 'day' | 'gp' | 'surv' | 'brake' (duelos e historia van por su panel)
+// el circuito que corresponde a lo que se ve en el inicio
+const modeTR = () => (mode === 'gp' ? getGp(gpShown()) : mode === 'surv' ? getSurv(day) : mode === 'brake' ? getBrake(day) : getT(day));
+const MODE_NAME = { surv: 'Supervivencia', brake: 'Freno prohibido' };
 const gpActive = () => !!gpSat(day);                       // ¿hay Gran Premio en marcha (sábado o domingo)?
 const gpShown = () => gpSat(day) || nextGpSat(day);        // el GP que se enseña en la pestaña: el de este finde o el próximo
 const fmtDist = (u) => (u >= 10000 ? (u / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(u / 10) * 10 + ' m');
@@ -208,8 +239,8 @@ window.addEventListener('resize', layout);
 function useTR(tr) {
   if (TR !== tr) {
     TR.ground.cache.clear();
-    if (TR.kind === 'duel') { delete tracks[TR.id]; delete shapes[TR.id]; }          // cada duelo es único
-    else if (TR.kind === 'day' && TR.day !== day) delete tracks[TR.id];               // el día de ayer ya no hace falta
+    if (TR.kind === 'duel' || TR.kind === 'story') { delete tracks[TR.id]; delete shapes[TR.id]; }          // cada duelo es único; los niveles se rehacen al instante
+    else if ((TR.kind === 'day' || TR.kind === 'surv' || TR.kind === 'brake') && TR.day !== day) { delete tracks[TR.id]; if (TR.kind !== 'day') delete shapes[TR.id]; }   // el día de ayer ya no hace falta
   }
   TR = tr; T = TR.t;
   TR.ground.setScale(S);
@@ -220,7 +251,7 @@ const setTrack = (d) => useTR(getT(d));
 // cambia lo que se ve en el inicio: el mapa del día o el Gran Premio
 function setMode(m) {
   mode = m;
-  useTR(m === 'gp' ? getGp(gpShown()) : getT(day));
+  useTR(modeTR());
   rival = null; board.delete(TR.id);
   refreshHome();
 }
@@ -296,6 +327,11 @@ let ticks = 0, countT = 0, lapTimes = [], ghostRec = [], throttle = false, finis
 let demo = newCar(), demoPrev = { ...demo }, demoBot = makeBot(T, 0.93);
 let rival = null;                // {name, time, ghost, car, avatar, cpu, me}
 let watchG = null, watchT = 0;
+// Freno prohibido: frenadas que quedan (null = sin límite), si la de ahora cuenta y si el dedo estaba puesto
+let brakesLeft = null, braking = false, lastTh = false;
+// Supervivencia / niveles sin salirse: la carrera acaba tras salirse (endAt = metros), y km anunciado
+let endAt = null, survKm = 0, storyFail = false;
+const storyGhost = {};   // mejor fantasma de cada nivel de historia en esta sesión (no se guarda: ocuparía mucho)
 const pointers = new Set(); let keyDown = false;
 const AUTO = new URLSearchParams(location.search).has('auto'); let autoBot = null;   // depuración
 const isThrottle = () => pointers.size > 0 || keyDown;
@@ -303,7 +339,7 @@ const pb = () => store.pb[TR.id] || null;
 function resetDemo() { demo = newCar(); demoPrev = { ...demo }; demoBot = makeBot(T, 0.93); }
 
 function showOnly(...ids) {
-  for (const id of ['home', 'hud', 'pReg', 'pRes', 'pGarage', 'pProfile', 'pBoard', 'pSet', 'pRival', 'pMsg', 'pGift', 'pMeta', 'pDuel']) $(id).classList.toggle('hide', !ids.includes(id));
+  for (const id of ['home', 'hud', 'pReg', 'pRes', 'pGarage', 'pProfile', 'pBoard', 'pSet', 'pRival', 'pMsg', 'pGift', 'pMeta', 'pDuel', 'pStory']) $(id).classList.toggle('hide', !ids.includes(id));
 }
 
 function startRace() {
@@ -313,6 +349,7 @@ function startRace() {
   car = newCar(); prevCar = { ...car };
   ticks = 0; countT = 0; lapTimes = []; ghostRec = []; finishTime = 0; acc = 0; lights = 0;
   trails.clear(); skids.length = 0;
+  brakesLeft = TR.brakes ?? null; braking = false; lastTh = false; endAt = null; survKm = 0; storyFail = false;
   state = 'count';
   if (!AUTO) {   // el piloto automático (pruebas) no cuenta carreras ni intentos
     store.races++;
@@ -320,14 +357,17 @@ function startRace() {
     save();
   }
   $('hRestart').classList.toggle('hide', TR.kind === 'duel');   // en un duelo no se repite: una sola carrera
-  $('hLap').textContent = `VUELTA 1/${laps()}`; $('hTime').textContent = '00.00'; $('hDelta').textContent = '';
+  $('hLap').textContent = TR.kind === 'surv' ? '0 m' : `VUELTA 1/${laps()}`; $('hTime').textContent = '00.00'; $('hDelta').textContent = '';
+  $('hBrakes').classList.toggle('hide', brakesLeft == null); $('hBrakes').classList.remove('out');
+  if (TR.kind === 'surv') rival = null;
+  else if (TR.kind === 'story') { const g = storyGhost[TR.level]; rival = g ? { name: 'Tu mejor', time: g.ms, ghost: g.ghost, car: store.veh, avatar: store.avatar, me: true } : null; }
   const h = $('hint'); h.classList.toggle('hide', store.races > 3); h.style.opacity = 1;
-  if (!rival || rival.auto) { pickDefaultRival(); loadBoard(TR.id); }
+  if (TR.kind !== 'surv' && TR.kind !== 'story' && (!rival || rival.auto)) { pickDefaultRival(); loadBoard(TR.id); }
   autoBot = AUTO ? makeBot(T, 0.985) : null;
   showRivalPill();
   const p = worldAt(T, 0, 0); cam.x = p.x; cam.y = p.y;
 }
-function exitToMenu() { state = 'menu'; banner(''); if (TR.kind === 'duel' && duel) abandonDuel(); openHome(); }
+function exitToMenu() { state = 'menu'; banner(''); if (TR.kind === 'duel' && duel) abandonDuel(); if (TR.kind === 'story') openStory(TR.level); else openHome(); }
 
 let bannerT = 0;
 function banner(text, ms = 1000) {
@@ -345,13 +385,30 @@ function tick() {
     return;
   }
   if (state !== 'race') return;
+  // Supervivencia y niveles «sin salirse»: tras la salida se ve el trompo un momento y se acaba
+  if (endAt != null && car.crash <= 0.35) { finishTime = ticks * STEP; finish(); return; }
   if (ticks % 8 === 0) ghostRec.push([Math.round(car.s * 10) / 10, Math.round(car.d)]);
   prevCar = { ...car };
   const lapBefore = Math.floor(car.s / T.L);
-  const r = step(T, car, throttle);
+  // Freno prohibido: cada vez que se levanta el dedo gasta una frenada; sin frenadas, soltar no frena
+  let th = throttle;
+  if (brakesLeft != null) {
+    if (!th && lastTh) {
+      if (brakesLeft > 0) { brakesLeft--; braking = true; if (!brakesLeft) { banner('¡ÚLTIMO FRENO!', 900); $('hBrakes').classList.add('out'); } }
+      else { braking = false; banner('¡SIN FRENOS!', 900); buzz(40); }
+    }
+    lastTh = th;
+    if (!th && !braking) th = true;
+  }
+  const r = step(T, car, th);
   ticks++;
   if (ticks === 240) lights = 0;
-  if (r === 'crash') { car.bridge = onBridge(T, car.s); noise(0.2, 0.08); voz(); buzz(60); banner('¡FUERA!', 800); }
+  if (r === 'crash') {
+    car.bridge = onBridge(T, car.s); noise(0.2, 0.08); voz(); buzz(60);
+    if (TR.kind === 'surv' || TR.clean) { endAt = car.s; storyFail = TR.kind === 'story'; banner(TR.kind === 'surv' ? '¡FIN!' : '¡FUERA! NIVEL FALLADO', 1400); }
+    else banner('¡FUERA!', 800);
+  }
+  if (TR.kind === 'surv') { const km = Math.floor(car.s / 1000); if (km > survKm) { survKm = km; banner(`${km} KM · ¡MÁS RÁPIDO!`, 1000); beep(990, 0.12, 0.1, 'triangle'); } }
   const lap = Math.floor(car.s / T.L);
   if (lap > lapBefore) {
     const f = (lap * T.L - prevCar.s) / Math.max(1e-6, car.s - prevCar.s);
@@ -360,7 +417,7 @@ function tick() {
     if (lap >= laps()) { finishTime = tCross; finish(); return; }
     beep(660, 0.1); banner('¡ÚLTIMA VUELTA!', 1200);
   }
-  if (ticks > 240 * 240) { exitToMenu(); toast('Carrera demasiado larga'); }
+  if (ticks > 240 * (TR.kind === 'surv' ? 900 : 240)) { exitToMenu(); toast('Carrera demasiado larga'); }
 }
 
 // ---------- progreso ----------
@@ -392,6 +449,8 @@ const missionEv = (ev, n = 1) => applyMissions(meta.missionEvent(store, day, ev,
 
 // ---------- fin de carrera ----------
 async function finish() {
+  if (TR.kind === 'surv' || TR.kind === 'brake' || TR.kind === 'story') return finishMode();
+  $('bCont').textContent = 'CONTINUAR';
   state = 'done';
   ghostRec.push([Math.round(T.L * laps() * 10) / 10, Math.round(car.d)]);
   const time = finishTime, ms = Math.round(time * 1000);
@@ -468,6 +527,100 @@ async function finish() {
     if (r && r.rank) { $('rPlace').textContent = `Puesto ${r.rank} de ${r.total}${TR.kind === 'gp' ? ' en el GP' : ' hoy'}` + ($('rPlace').textContent ? ' · ' + $('rPlace').textContent : ''); h.rank = r.rank; h.total = r.total; save(); }
     loadBoard(TR.id);
   } catch { store.pending = true; save(); }
+}
+// Fin de carrera de los modos de 2026-12-05 (Supervivencia, Freno prohibido, Historia).
+// Mismos premios básicos que una carrera normal; no dan medallas ni copas ni entran en el historial.
+const raceChests = (lv) => { if (!AUTO) for (const c of meta.openChests(store, lv)) {
+  grant(c);
+  const got = [c.trail ? `💨 Estela <b>${TR_MAP[c.trail].name}</b>` : '', c.car != null ? `🚗 Vehículo <b>${VEH[c.car].name}</b>` : ''].filter(Boolean).join('<br>');
+  message('🎁', `¡COFRE DE NIVEL ${c.lv}!`, `${rewardText(c)}${got ? '<br>' + got : ''}<br><span class="muted">Cada nivel trae un cofre; cada 5 una estela y cada 10 un vehículo.</span>`);
+} };
+async function finishMode() {
+  state = 'done';
+  const k = TR.kind, surv = k === 'surv', brk = k === 'brake', sto = k === 'story';
+  const time = finishTime, ms = Math.round(time * 1000);
+  const dist = surv ? Math.max(1, Math.min(200000, Math.floor(endAt ?? car.s))) : 0;
+  const failed = sto && storyFail;
+  if (!surv) ghostRec.push([Math.round((failed ? car.s : T.L * laps()) * 10) / 10, Math.round(car.d)]);
+  // salirse a propósito en segundos no da nada: el nivel fallado no paga y la supervivencia paga por km
+  const pays = !AUTO && !failed && (!surv || dist >= 1000);
+  let coins = pays && !surv ? 5 : 0, pink = pays ? RACE_PINK : 0, gems = 0, xp = pays ? 20 : 0;
+  let improved = false, old = null, stars = 0, prevStars = 0;
+  const lines = [];
+  if (surv) {
+    old = store.pb[TR.id] || null; improved = !AUTO && (!old || dist > old.ms);
+    if (improved) store.pb[TR.id] = { ms: dist };
+    if (!AUTO) { const km = Math.floor(dist / 1000); coins += km * 4; xp += Math.min(60, km * 5); }
+  } else if (brk) {
+    old = pb(); improved = !AUTO && (!old || ms < old.ms);
+    if (improved) store.pb[TR.id] = { ms, ghost: ghostRec };
+    if (improved && old) coins += 5;
+  } else {
+    const n = TR.level;
+    prevStars = store.story.s[n] | 0;
+    stars = failed ? 0 : story.starsFor(time, TR.th2, TR.th3);
+    if (!AUTO && !failed) {
+      const rw = story.storyReward(n, prevStars, stars);
+      coins += rw.gold; pink += rw.pink; gems += rw.gems; xp += stars * 5;
+      if (stars > prevStars) store.story.s[n] = stars;
+      if (!store.story.t[n] || ms < store.story.t[n]) store.story.t[n] = ms;
+      if (!storyGhost[n] || ms < storyGhost[n].ms) storyGhost[n] = { ms, ghost: ghostRec };
+      if (rw.gems) lines.push(`📖 ¡Capítulo ${n / story.PER_CH} completado! ${rewardText({ gold: 200, gems: rw.gems })}`);
+    }
+  }
+  const lvBefore = levelInfo(store.xp).lv;
+  if (!AUTO) { store.xp += xp; store.coins += coins; store.pink += pink; store.gems = (store.gems | 0) + gems; save(); wallet(); }
+  if (failed) beep(220, 0.35, 0.12, 'sawtooth'); else if (!clip('win')) improved || stars > prevStars ? chime() : beep(520, 0.25, 0.12, 'triangle');
+  if (!AUTO && !failed) {
+    const ev = [['race', 1], ['laps', surv ? Math.floor(dist / 4000) : laps()]];
+    if (sto) ev.push(['medal', stars]);
+    if (!car.crashes) ev.push(['clean', 1]);
+    if (brk && improved && old) ev.push(['beat', 1]);
+    for (const [e, n] of ev) if (n > 0) applyMissions(meta.missionEvent(store, day, e, n), lines);
+    const st = meta.touchStreak(store, day);
+    if (st) { grant(st.reward); lines.push(`🔥 Racha: día ${st.n}${st.k === 7 ? ' · ¡semana completa, premio doble!' : ''} · ${rewardText(st.reward)}${st.lost ? `<br><span class="muted">Se perdió la racha anterior de ${st.lost} días</span>` : ''}`); }
+    const pts = 5 + (sto ? stars * 5 : surv ? Math.min(15, Math.floor(dist / 1000) * 2) : 5); grant({ pts }); lines.push(`🎫 Pase de temporada: +${pts} puntos`);
+  }
+  $('rExtra').innerHTML = lines.map((l) => `<div>${l}</div>`).join('');
+  $('rHead').textContent = surv ? '♾️ SUPERVIVENCIA' : brk ? '🛑 FRENO PROHIBIDO' : `📖 NIVEL ${TR.level}${failed ? ' · FALLADO' : ''}`;
+  $('rTime').textContent = surv ? fmtDist(dist) : fmt(time);
+  const tag = $('rTag');
+  if (AUTO) { tag.textContent = 'PILOTO AUTOMÁTICO · NO CUENTA'; tag.className = 'tag'; }
+  else if (failed) { tag.textContent = 'Te has salido: en este nivel no se puede'; tag.className = 'tag'; }
+  else if (sto) { tag.textContent = stars > prevStars ? (prevStars ? '¡MÁS ESTRELLAS!' : '¡NIVEL SUPERADO!') : `Tu mejor: ${fmt((store.story.t[TR.level] || ms) / 1000)}`; tag.className = stars > prevStars ? 'tag ok' : 'tag'; }
+  else if (improved && old) { tag.textContent = 'NUEVO RÉCORD PERSONAL'; tag.className = 'tag ok'; }
+  else if (improved) { tag.textContent = 'PRIMERA MARCA DE HOY'; tag.className = 'tag ok'; }
+  else { tag.textContent = surv ? `Tu récord de hoy: ${fmtDist(old.ms)}` : `Tu récord: ${fmt(old.ms / 1000)} (+${(time - old.ms / 1000).toFixed(2)})`; tag.className = 'tag'; }
+  const sp = $('rSplits'); sp.textContent = '';
+  const chip = (t) => { const e = document.createElement('span'); e.textContent = t; sp.append(e); };
+  if (surv) { chip(`Tiempo ${fmt(time)}`); chip(`Vel. máx. +${Math.round((survVmax(dist) / PHYS.VMAX - 1) * 100)} %`); }
+  else lapTimes.forEach((l, i) => chip(`V${i + 1} ${fmt(l)}`));
+  if (brk || (sto && TR.brakes != null)) chip(`Frenos: ${TR.brakes - Math.max(0, brakesLeft)} de ${TR.brakes}`);
+  if (car.crashes && !surv) chip(`${car.crashes} salida${car.crashes > 1 ? 's' : ''}`);
+  $('rMedalBox').classList.toggle('hide', !sto);
+  if (sto) {
+    $('rMedal').className = 'mico m' + Math.max(1, stars); $('rMedal').textContent = stars ? '★' : '✖';
+    $('rMedalName').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+    $('rNext').textContent = failed ? 'Termina sin salirte para pasar' : stars === 3 ? '¡Tres estrellas!' : `${'★'.repeat(stars + 1)}: baja de ${fmt(stars === 2 ? TR.th3 : TR.th2)}`;
+  }
+  $('bAgain').classList.remove('hide');
+  $('bCont').textContent = sto ? (!failed && TR.level < story.STORY_N ? 'SIGUIENTE' : 'NIVELES') : 'CONTINUAR';
+  $('rCoins').textContent = '+' + coins; $('rPink').textContent = '+' + pink; $('rXp').textContent = `+${xp} XP`;
+  const li = levelInfo(store.xp);
+  $('rLevel').textContent = li.lv > lvBefore ? `¡SUBES A NIVEL ${li.lv}!` : `Nivel ${li.lv} · ${li.rest} / ${li.need} XP`;
+  $('rBar').style.width = '0';
+  requestAnimationFrame(() => requestAnimationFrame(() => { $('rBar').style.width = (100 * li.rest / li.need).toFixed(1) + '%'; }));
+  $('rPlace').textContent = '';
+  showOnly('pRes');
+  if (store.fxOn && !AUTO && !failed) finishFx(store.fxOn);
+  raceChests(li.lv);
+  if (sto || !net.online || AUTO) return;
+  // tabla del día del modo (si el servidor aún no tiene las tablas nuevas, no pasa nada: queda el récord local)
+  try {
+    const r = improved ? await submitScore(surv ? dist : ms) : await net.rank(me(), TR.id);
+    if (r && r.rank) $('rPlace').textContent = `Puesto ${r.rank} de ${r.total} hoy`;
+    loadBoard(TR.id);
+  } catch {}
 }
 async function submitScore(ms) {
   const p = pb();
@@ -796,6 +949,9 @@ function render(alpha, dt) {
   drawBridges(ctx, T, view);
   for (const e of ents) if (e.br) drawEnt(e);
   drawGantry(ctx, T, state === 'count' || state === 'race' ? lights : 0);
+  // de noche (por la hora de España, o siempre en los niveles de historia nocturnos)
+  const nt = TR.night ? 1 : nightT;
+  if (nt > 0) drawNight(ents, ox, oy, nt);
   // etiquetas
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.font = '700 12px "Baloo 2", sans-serif'; ctx.textAlign = 'center';
@@ -810,13 +966,80 @@ function render(alpha, dt) {
   }
 }
 
+// ---------- noche (2026-12-05, a petición del usuario) ----------
+// Hora de España: a las 17:30 empieza a oscurecer, a las 18:00 es noche cerrada y a las 7:00 vuelve el día.
+// Es solo visual (la física no cambia). ?hora=HH:MM la fuerza para pruebas.
+const HORA = new URLSearchParams(location.search).get('hora');
+const fmtHM = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+function nightLevel() {
+  let m;
+  if (HORA) { const [h, mm] = HORA.split(':'); m = +h * 60 + (+mm || 0); }
+  else { const [h, mm, ss] = fmtHM.format(new Date()).split(':').map(Number); m = h * 60 + mm + ss / 60; }
+  if (m >= 18 * 60 || m < 7 * 60) return 1;
+  if (m >= 17 * 60 + 30) return (m - (17 * 60 + 30)) / 30;
+  return 0;
+}
+let nightT = nightLevel();
+setInterval(() => { nightT = nightLevel(); }, 5000);
+const nightCv = document.createElement('canvas'), nctx = nightCv.getContext('2d');
+// cono de luz: un sector de círculo con degradado radial
+function lightCone(c, x, y, ang, len, spread, a) {
+  const g = c.createRadialGradient(x, y, 2, x, y, len);
+  g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(0.55, `rgba(255,255,255,${a * 0.7})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g; c.beginPath(); c.moveTo(x, y); c.arc(x, y, len, ang - spread, ang + spread); c.closePath(); c.fill();
+}
+function lightGlow(c, x, y, r, a) {
+  const g = c.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+}
+function drawNight(ents, ox, oy, nt) {
+  const w = cv.width, h = cv.height;
+  if (nightCv.width !== w || nightCv.height !== h) { nightCv.width = w; nightCv.height = h; }
+  const n = nctx;
+  n.setTransform(1, 0, 0, 1, 0, 0); n.globalCompositeOperation = 'source-over';
+  n.clearRect(0, 0, w, h);
+  n.fillStyle = `rgba(3,6,26,${0.86 * nt})`; n.fillRect(0, 0, w, h);
+  // la luz «borra» la oscuridad: faros hacia delante y un halo alrededor de cada coche
+  n.globalCompositeOperation = 'destination-out';
+  n.setTransform(S, 0, 0, S, ox, oy);
+  const p0 = T.pts[0];
+  lightGlow(n, p0.x, p0.y, 70, 0.55);   // focos del pórtico de salida
+  for (const e of ents) {
+    const k = e.ghost ? 0.35 : 1, a = e.p.ang, fx = e.p.x + Math.cos(a) * 8, fy = e.p.y + Math.sin(a) * 8;
+    lightCone(n, fx, fy, a, 250, 0.42, 0.95 * k);
+    lightGlow(n, e.p.x, e.p.y, 42, 0.8 * k);
+  }
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(nightCv, 0, 0);
+  // un toque cálido de los faros encima del asfalto
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.setTransform(S, 0, 0, S, ox, oy);
+  for (const e of ents) {
+    if (e.ghost) continue;
+    const a = e.p.ang;
+    const g = ctx.createRadialGradient(e.p.x, e.p.y, 4, e.p.x, e.p.y, 230);
+    g.addColorStop(0, `rgba(255,214,140,${0.16 * nt})`); g.addColorStop(1, 'rgba(255,214,140,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(e.p.x, e.p.y); ctx.arc(e.p.x, e.p.y, 230, a - 0.38, a + 0.38); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+
 function hud() {
   if (state === 'watch') { $('hTime').textContent = fmt(Math.max(0, Math.min(watchT, ghostDur(watchG.ghost)))); return; }
   if (state !== 'race' && state !== 'count') return;
   const t = ticks * STEP;
   $('hTime').textContent = fmt(t);
-  $('hLap').textContent = `VUELTA ${Math.min(laps(), Math.floor(car.s / T.L) + 1)}/${laps()}`;
-  const ref = pb()?.ghost || (rival && rival.ghost);
+  if (TR.kind === 'surv') {
+    $('hLap').textContent = fmtDist(endAt ?? car.s);
+    const d = $('hDelta'); d.className = ''; d.textContent = `VEL. MÁX. +${Math.round((survVmax(car.s) / PHYS.VMAX - 1) * 100)} %`;
+    if (state === 'race' && ticks > 240 * 4) $('hint').style.opacity = 0;
+    return;
+  }
+  $('hLap').textContent = (TR.kind === 'story' ? `NIVEL ${TR.level} · ` : '') + `VUELTA ${Math.min(laps(), Math.floor(car.s / T.L) + 1)}/${laps()}`;
+  if (brakesLeft != null) $('hBrakes').textContent = `🛑 ${brakesLeft}`;
+  const ref = (TR.kind === 'story' ? null : pb()?.ghost) || (rival && rival.ghost);
   const d = $('hDelta');
   if (state === 'race' && ref && car.s > 60) {
     const gt = ghostTimeAt(ref, car.s);
@@ -836,7 +1059,7 @@ function frame(now) {
     while (acc >= STEP) { tick(); acc -= STEP; if (state !== 'race' && state !== 'count') break; }
   } else if (state === 'menu') {
     acc += dt;
-    while (acc >= STEP) { demoPrev = { ...demo }; step(T, demo, demoBot(demo)); if (demo.s > T.L * 40) { demo.s -= T.L * 40; demoPrev.s -= T.L * 40; } acc -= STEP; }
+    while (acc >= STEP) { demoPrev = { ...demo }; step(T, demo, demoBot(demo)); if (T.open ? demo.s > T.L - 400 : demo.s > T.L * 40) { if (T.open) resetDemo(); else { demo.s -= T.L * 40; demoPrev.s -= T.L * 40; } } acc -= STEP; }
   } else if (state === 'watch') {
     watchT += dt;
     if (watchT > ghostDur(watchG.ghost) + 1.2) { state = 'menu'; openHome(); }
@@ -892,14 +1115,15 @@ function openHome() {
   state = 'menu';
   if (!store.name) { openReg(); return; }
   rival = null;
-  if (TR.kind === 'duel') useTR(mode === 'gp' ? getGp(gpShown()) : getT(day));   // un duelo nunca se queda de fondo
+  if (TR.kind === 'duel' || TR.kind === 'story') useTR(modeTR());   // un duelo o un nivel de historia nunca se quedan de fondo
   showOnly('home');
   refreshHome();
 }
 function refreshHome() {
-  const gp = TR.kind === 'gp';
-  $('tourName').textContent = gp ? `Gran Premio · ${TR.w.name} · ${laps()} vueltas` : `Mapa del día · ${TR.w.name}`;
+  const gp = TR.kind === 'gp', surv = TR.kind === 'surv', brk = TR.kind === 'brake';
+  $('tourName').textContent = gp ? `Gran Premio · ${TR.w.name} · ${laps()} vueltas` : surv ? `Supervivencia · ${TR.w.name}` : brk ? `Freno prohibido · ${TR.w.name} · ${TR.brakes} frenos` : `Mapa del día · ${TR.w.name}`;
   $('mDay').classList.toggle('sel', mode === 'day'); $('mGp').classList.toggle('sel', mode === 'gp');
+  $('mSurv').classList.toggle('sel', mode === 'surv'); $('mBrake').classList.toggle('sel', mode === 'brake');
   $('gpDot').classList.toggle('hide', !gpActive());
   wallet();
   { const ms = meta.missionsFor(store, day), n = ms.filter((m) => m.done).length; $('metaT').textContent = n === 3 ? 'Misiones ✓' : `Misiones ${n}/3`; }
@@ -908,6 +1132,8 @@ function refreshHome() {
   $('myInfo').textContent = '';   // a petición del usuario, encima de CORRER solo salen los intentos
   const nt = (store.tries || {})[TR.id] | 0;
   if (gp) $('myTries').textContent = gpActive() ? (p ? `Tu mejor: ${fmt(p.ms / 1000)} · ${fmtDist(T.L * laps())} en total` : `${laps()} vueltas · ${fmtDist(T.L * laps())} · sábado y domingo`) : `Se corre el sábado y el domingo · premio: legendario + 3 diamantes`;
+  else if (surv) $('myTries').textContent = p ? `Tu récord de hoy: ${fmtDist(p.ms)} · si te sales, se acaba` : 'Llega lo más lejos posible: si te sales, se acaba';
+  else if (brk) $('myTries').textContent = p ? `Tu mejor: ${fmt(p.ms / 1000)} · solo puedes soltar ${TR.brakes} veces` : `Solo puedes soltar el dedo ${TR.brakes} veces en ${laps()} vueltas`;
   else $('myTries').textContent = `Intentos totales: ${nt}`;
   $('bRace').textContent = gp && !gpActive() ? 'ABRE EL SÁBADO' : 'CORRER';
   $('bRace').disabled = gp && !gpActive();
@@ -918,6 +1144,57 @@ function refreshHome() {
 $('mDay').onclick = () => { if (mode !== 'day') setMode('day'); };
 $('mGp').onclick = () => { if (mode !== 'gp') setMode('gp'); };
 $('mDuel').onclick = () => openDuels();
+$('mSurv').onclick = () => { if (mode !== 'surv') setMode('surv'); };
+$('mBrake').onclick = () => { if (mode !== 'brake') setMode('brake'); };
+$('mStory').onclick = () => openStory();
+
+// ---------- modo historia (2026-12-05) ----------
+let stSel = 0;
+function openStory(sel) {
+  state = 'menu';
+  if (TR.kind === 'story' || TR.kind === 'duel') useTR(modeTR());   // de fondo, el mapa del inicio
+  stSel = sel || story.frontier(store.story);
+  showOnly('pStory');
+  renderStory(true);
+}
+function renderStory(scroll) {
+  const st = store.story, top = story.frontier(st);
+  $('stCount').textContent = `★ ${story.totalStars(st)} de ${story.STORY_N * 3}`;
+  const list = $('stList'); list.textContent = '';
+  const last = Math.min(story.STORY_N, Math.ceil(top / story.PER_CH) * story.PER_CH + story.PER_CH);   // hasta el capítulo siguiente al actual
+  let grid = null, selEl = null;
+  for (let n = 1; n <= last; n++) {
+    if ((n - 1) % story.PER_CH === 0) {
+      const ch = (n - 1) / story.PER_CH + 1, h = document.createElement('div'); h.className = 'stch sh';
+      let cs = 0; for (let i = n; i < n + story.PER_CH; i++) cs += st.s[i] | 0;
+      h.textContent = `CAPÍTULO ${ch} · ★ ${cs}/${story.PER_CH * 3}`; list.append(h);
+      grid = document.createElement('div'); grid.className = 'stgrid'; list.append(grid);
+    }
+    const d = story.levelDef(n), open = story.unlocked(st, n), sv = st.s[n] | 0;
+    const b = document.createElement('button');
+    b.className = 'stlv' + (open ? '' : ' lock') + (n === stSel ? ' sel' : '') + (open && !sv ? ' next' : '');
+    b.innerHTML = `<b>${open ? n : '🔒'}</b><span class="st">${open ? '★'.repeat(sv) + `<i>${'★'.repeat(3 - sv)}</i>` : ''}</span>${story.twistIcons(d) ? `<span class="tw">${story.twistIcons(d)}</span>` : ''}`;
+    b.onclick = () => { if (!open) { toast('Supera el nivel anterior para abrir este'); return; } stSel = n; renderStory(false); };
+    grid.append(b);
+    if (n === stSel) selEl = b;
+  }
+  if (scroll && selEl) selEl.scrollIntoView({ block: 'center' });
+  storyCard();
+}
+function storyCard() {
+  const n = stSel, card = $('stCard');
+  if (!n || !story.unlocked(store.story, n)) { card.classList.add('hide'); return; }
+  card.classList.remove('hide');
+  const d = story.levelDef(n), tr = getStory(n), sv = store.story.s[n] | 0, best = store.story.t[n];
+  $('stTitle').textContent = `NIVEL ${n} · ${tr.w.name}`;
+  $('stInfo').textContent = [`${tr.t.laps} vuelta${tr.t.laps > 1 ? 's' : ''} · ${fmtDist(tr.t.L * tr.t.laps)}`, tr.brakes != null ? `🛑 ${tr.brakes} frenos` : '', d.clean ? '🚫 Si te sales, pierdes' : '', d.night ? '🌙 De noche' : '', best ? `Tu mejor: ${fmt(best / 1000)}` : ''].filter(Boolean).join(' · ');
+  const g = $('stGoals'); g.textContent = '';
+  for (const [k, t] of [[1, 'Termina'], [2, `Baja de ${fmt(tr.th2)}`], [3, `Baja de ${fmt(tr.th3)}`]]) {
+    const e = document.createElement('span'); e.textContent = `${sv >= k ? '✅ ' : ''}${'★'.repeat(k)} ${t}`; g.append(e);
+  }
+}
+$('stPlay').onclick = () => { const tr = getStory(stSel); useTR(tr); startRace(); };
+$('bStBack').onclick = () => openHome();
 // % de maricona: fijo para cada jugador (según su id), de 1 a 100
 function maricona(id) {
   let h = 2166136261;
@@ -964,7 +1241,7 @@ setInterval(() => {
   if (!$('home').classList.contains('hide')) updateClock();
   // a medianoche (hora de España) llega el mapa nuevo; si se está corriendo, al volver al menú
   if (today() !== day && state === 'menu') {
-    day = today(); fixStore(); if (mode === 'gp') useTR(getGp(gpShown())); else setTrack(day); board.clear();
+    day = today(); fixStore(); useTR(modeTR()); board.clear();
     if (!$('home').classList.contains('hide')) refreshHome();
     settleAll(); toast(mode === 'gp' ? (gpActive() ? '¡Gran Premio en marcha!' : '¡Mapa nuevo!') : '¡Mapa nuevo!');
   }
@@ -989,8 +1266,9 @@ function renderBubbles() {
   const rows = (board.get(TR.id) || []).map((r) => ({ ...r }));
   const p = pb();
   if (p && !rows.some((r) => r.player_id === store.id)) rows.push({ player_id: store.id, name: store.name, time_ms: p.ms, car: store.veh, avatar: store.avatar, local: true });
-  { const rb = robotRival(TR.day); if (rb) rows.push({ player_id: 'robot', name: rb.name, time_ms: rb.time, car: rb.car, avatar: rb.avatar, cpu: true, robot: true }); }
-  rows.sort((a, b) => a.time_ms - b.time_ms);
+  { const rb = TR.kind === 'day' && robotRival(TR.day); if (rb) rows.push({ player_id: 'robot', name: rb.name, time_ms: rb.time, car: rb.car, avatar: rb.avatar, cpu: true, robot: true }); }
+  const sv = TR.kind === 'surv';
+  rows.sort((a, b) => (sv ? b.time_ms - a.time_ms : a.time_ms - b.time_ms));
   const ribs = [];   // sin cintas Maestro/Pro en el inicio (petición del usuario, 2026-12-03)
   let pos = 0, ri = 0;
   const addRib = (r) => { const d = document.createElement('div'); d.className = 'rib ' + r[2]; d.textContent = `${r[1]} ${fmt(r[0])}`; box.append(d); };
@@ -1003,14 +1281,14 @@ function renderBubbles() {
     const im = document.createElement('img'); im.className = 'av'; im.src = avatarURL(avOf(r)); im.alt = '';
     const tx = document.createElement('span'); tx.className = 'tx';
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = r.name;
-    const tm = document.createElement('span'); tm.className = 'tm'; tm.textContent = fmtMs(r.time_ms);
+    const tm = document.createElement('span'); tm.className = 'tm'; tm.textContent = sv ? fmtDist(r.time_ms) : fmtMs(r.time_ms);
     tx.append(nm, tm); b.append(ps, im, tx);
-    b.onclick = () => openRival(r);
+    b.onclick = () => (sv ? openPlayer(r, `Supervivencia · ${fmtDist(r.time_ms)}`) : openRival(r));
     box.append(b);
   }
   while (ri < ribs.length) addRib(ribs[ri++]);
   const n = (board.get(TR.id) || []).length;
-  if (!n && net.online) { const d = document.createElement('div'); d.className = 'muted'; d.style.cssText = 'font-size:13px;text-shadow:0 1px 3px #000'; d.textContent = TR.kind === 'gp' ? 'Nadie ha corrido aún el Gran Premio. ¡Estrénalo!' : 'Nadie ha corrido aún el mapa de hoy. ¡Estrénalo!'; box.append(d); }
+  if (!n && net.online) { const d = document.createElement('div'); d.className = 'muted'; d.style.cssText = 'font-size:13px;text-shadow:0 1px 3px #000'; d.textContent = TR.kind === 'gp' ? 'Nadie ha corrido aún el Gran Premio. ¡Estrénalo!' : MODE_NAME[TR.kind] ? `Nadie ha jugado aún ${MODE_NAME[TR.kind]} hoy. ¡Estrénalo!` : 'Nadie ha corrido aún el mapa de hoy. ¡Estrénalo!'; box.append(d); }
 }
 
 let rvRow = null;
@@ -1098,7 +1376,11 @@ $('bRace').onclick = () => startRace();
 $('hBack').onclick = () => exitToMenu();
 $('hRestart').onclick = () => { if (state === 'watch') { watchT = -0.6; trails.clear(); } else if (TR.kind !== 'duel') startRace(); };
 $('bAgain').onclick = () => { if (TR.kind !== 'duel') startRace(); };
-$('bCont').onclick = () => openHome();
+$('bCont').onclick = () => {
+  if (TR.kind !== 'story') { openHome(); return; }
+  const n = TR.level, next = n < story.STORY_N && story.unlocked(store.story, n + 1) ? n + 1 : n;
+  openStory(next);
+};
 
 // regalo (cada 2 h desde el 2026-12-04; antes 4 h): se abre una pantalla con la caja y «REGALO PARA GAY» encima;
 // al tocarla se abre y da 150 monedas de oro y 75 rosas (estelas)
@@ -1248,11 +1530,40 @@ $('name').addEventListener('input', () => { if (loginAsk) { loginAsk = null; $('
 
 // tabla completa
 let boardMode = null;
-$('bGlobal').onclick = () => openBoard(day);
+$('bGlobal').onclick = () => (MODE_NAME[TR.kind] ? openModeBoard() : openBoard(day));
+// tabla del día de Supervivencia o Freno prohibido (solo hoy; mismo panel sin pestañas)
+async function openModeBoard() {
+  const id = TR.id, sv = TR.kind === 'surv', m = 'mode:' + id;
+  boardMode = m;
+  boardTab(false);
+  $('pBoard').querySelector('.seg').classList.add('hide'); $('bbTabs').classList.add('hide');
+  $('bbName').textContent = `${MODE_NAME[TR.kind]} · ${TR.w.name} · hoy`;
+  showOnly('pBoard');
+  const list = $('list'), foot = $('boardFoot');
+  list.innerHTML = '<div class="empty">Cargando…</div>'; foot.textContent = '';
+  let rows = [], offline = !net.online;
+  if (net.online) { try { rows = await net.top(id, 100); } catch { offline = true; } }
+  if (boardMode !== m) return;
+  if (offline) { const p = store.pb[id]; rows = p ? [{ player_id: store.id, name: store.name, time_ms: p.ms, car: store.veh, avatar: store.avatar }] : []; foot.textContent = 'Sin conexión: solo se ven tus marcas.'; }
+  list.textContent = '';
+  if (!rows.length) list.innerHTML = '<div class="empty">Nadie ha jugado aún hoy. ¡Estrénalo!</div>';
+  rows.forEach((r, i) => {
+    const b = document.createElement('button'); b.className = 'lr' + (r.player_id === store.id ? ' me' : '');
+    const ps = document.createElement('span'); ps.className = 'ps'; ps.textContent = i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1;
+    const im = document.createElement('img'); im.className = 'av'; im.src = avatarURL(avOf(r)); im.alt = '';
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = r.name;
+    const t = document.createElement('span'); t.className = 't'; t.textContent = sv ? fmtDist(r.time_ms) : fmt(r.time_ms / 1000);
+    b.append(ps, im, nm, t);
+    b.onclick = () => { showOnly('home'); refreshHome(); sv ? openPlayer(r, `Supervivencia · ${fmtDist(r.time_ms)}`) : openRival(r); };
+    list.append(b);
+  });
+  if (!offline && rows.length) foot.textContent = `${rows.length} piloto${rows.length > 1 ? 's' : ''} · en juego hasta las 00:00`;
+}
 $('bWeek').onclick = () => openWeek(weekStart(day));
 $('bmDay').onclick = () => { if (!$('bmDay').classList.contains('sel')) openBoard(day); };
 $('bmWeek').onclick = () => { if (!$('bmWeek').classList.contains('sel')) openWeek(weekStart(day)); };
 function boardTab(week) {
+  $('pBoard').querySelector('.seg').classList.remove('hide'); $('bbTabs').classList.remove('hide');
   $('bmDay').classList.toggle('sel', !week); $('bmWeek').classList.toggle('sel', week);
   $('wkStrip').classList.toggle('hide', !week); $('wkStrip').textContent = '';
 }
@@ -2029,7 +2340,7 @@ function abandonDuel() {
   // la apuesta solo vuelve si el servidor anula el duelo; sin red queda en duelLive y se reintenta al volver a abrir
   (d.role === 'a' ? net.duelCancel(me(), d.id) : net.duelRelease(me(), d.id))
     .then((r) => { setDuelLive(null); if (r && r.ok && d.bet) addCoins(d.bet); }).catch(() => {});
-  useTR(mode === 'gp' ? getGp(gpShown()) : getT(day));
+  useTR(modeTR());
   toast(d.bet ? 'Duelo anulado · se devuelve la apuesta' : 'Duelo anulado');
 }
 // al cruzar la meta en un duelo
@@ -2050,7 +2361,7 @@ async function duelAfterRace(ms) {
       else { store.duelS.l++; save(); place.textContent = `💀 Has perdido el duelo: ${d.a.name} hizo ${fmtVs(d.a.time, ms)}${d.bet ? ` · pierdes ${d.bet}` : ''}`; }
     }
   } catch { store.duelLive = { id: d.id, bet: d.bet, role: d.role }; save(); place.textContent = 'Sin conexión: el duelo no cuenta; la apuesta se devolverá al recuperar la conexión'; duelRecover(); }
-  useTR(mode === 'gp' ? getGp(gpShown()) : getT(day));
+  useTR(modeTR());
   duelData = null;
 }
 

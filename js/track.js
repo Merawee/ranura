@@ -273,3 +273,70 @@ export function worldAt(t, s, d) {
   const q = sample(t, s);
   return { x: q.x - q.ty * d, y: q.y + q.tx * d, ang: Math.atan2(q.ty, q.tx), q };
 }
+
+// ---------- Supervivencia (2026-12-05): pista abierta y muy larga, sin cruces ----------
+// Se avanza siempre hacia el norte (el rumbo nunca pasa de ±72° respecto a esa dirección), así que la
+// pista no puede cruzarse consigo misma. Cuanto más lejos, curvas más cerradas y rectas más cortas.
+// No toca los demás circuitos: es una función aparte.
+export const SURV_LEN = 60000;
+export function buildSurvival(seedStr, len = SURV_LEN) {
+  const rng = mulberry32(hashStr(seedStr + ':surv'));
+  const pts = [], ks = [];
+  let x = 0, y = 0, h = 0, k = 0, s = 0;   // h = rumbo respecto al norte (rad, + = derecha)
+  const HMAX = 1.25, RAMP = 40;           // rumbo máximo y longitud de la transición de curvatura
+  const push = () => { pts.push({ x, y }); ks.push(k); };
+  const go = (dist, kTarget) => {
+    const n = Math.max(1, Math.round(dist / DS));
+    const k0 = k;
+    for (let i = 0; i < n; i++) {
+      const r = Math.min(1, ((i + 1) * DS) / RAMP);
+      k = k0 + (kTarget - k0) * r;
+      h += k * DS;
+      x += Math.sin(h) * DS; y -= Math.cos(h) * DS; s += DS;
+      push();
+    }
+  };
+  push();
+  go(420, 0);                                    // recta de salida
+  while (s < len) {
+    const d = Math.min(1, s / 15000);            // dificultad 0 → 1 en los primeros 15 km
+    // radio: 105–160 al principio, 92–115 al final; al principio rectas largas (se coge mucha velocidad
+    // y hay que frenar a tiempo), al final rectas cortas y curvas encadenadas
+    const R = 105 - 13 * d + rng() * (55 - 32 * d);
+    // rumbo objetivo: al otro lado, sin alejarse demasiado del eje (x) para no crecer sin fin
+    let tgt = (rng() * 2 - 1) * HMAX;
+    if (Math.abs(x) > 1400) tgt = -Math.sign(x) * (0.3 + rng() * 0.9);
+    if (Math.abs(tgt - h) < 0.75) tgt = h + (tgt >= h ? 0.95 : -0.95);   // nada de curvas de trámite
+    if (Math.abs(tgt) > HMAX) tgt = h - Math.sign(tgt) * 0.95;
+    tgt = Math.max(-HMAX, Math.min(HMAX, tgt));
+    const turn = tgt - h;
+    // las dos rampas giran k·RAMP; si el giro es pequeño se usa una curvatura menor para no pasarse
+    const kc = Math.abs(turn) * R < RAMP ? turn / RAMP : Math.sign(turn) / R;
+    const arc = Math.max(0, (Math.abs(turn) - Math.abs(kc) * RAMP) / Math.abs(kc || 1));
+    go(RAMP, kc); go(arc, kc); go(RAMP, 0);
+    go(Math.max(30, (480 - 400 * d) * (0.6 + rng() * 0.8)), 0);   // recta
+  }
+  const n = pts.length;
+  const tx = new Float32Array(n), ty = new Float32Array(n), kk = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    tx[i] = (b.x - a.x) / l; ty[i] = (b.y - a.y) / l;
+  }
+  // misma convención de signo que geometry(): curvatura con signo del giro de la tangente
+  for (let i = 0; i < n; i++) {
+    let sm = 0, c = 0;
+    for (let o = -3; o <= 3; o++) {
+      const j = i + o; if (j < 0 || j >= n - 1) continue;
+      const cr = tx[j] * ty[j + 1] - ty[j] * tx[j + 1], dt = tx[j] * tx[j + 1] + ty[j] * ty[j + 1];
+      sm += Math.atan2(cr, dt) / DS; c++;
+    }
+    kk[i] = c ? sm / c : 0;
+  }
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of pts) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }
+  return {
+    dayId: seedStr, mode: 'surv', shape: 'surv', id: seedStr + '-surv', n, L: n * DS, pts, tx, ty, k: kk, bridges: [], laps: 1, open: true,
+    box: { x0: minX, y0: minY, x1: maxX, y1: maxY }, seed: Math.floor(rng() * 1e9),
+  };
+}

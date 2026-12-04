@@ -368,6 +368,27 @@ input[type=text]{border-color:#9b4dff;box-shadow:0 0 10px rgba(181,107,255,.5)}
 #reel{background:#12032e}
 #toast{background:#2a0a66;border:1.5px solid rgba(255,140,230,.7);box-shadow:0 0 12px rgba(255,79,216,.5)}
 .giftcard h2{text-shadow:0 0 12px var(--neo)}
+/* modos nuevos (2026-12-05): segunda fila de modos, frenos en carrera e historia */
+#modes2{display:flex;gap:8px;padding:6px 10px 0;pointer-events:auto}
+#modes2 .chip{flex:1;justify-content:center;text-align:center;white-space:normal;line-height:1.1;background:linear-gradient(var(--deep2),var(--deep));color:#fff;font-size:11.5px;letter-spacing:.02em;border-radius:14px;padding:7px 4px 5px;border:1.5px solid rgba(201,162,255,.7);box-shadow:0 0 10px rgba(181,107,255,.45),0 3px 0 rgba(20,0,50,.6)}
+#modes2 .chip.sel{background:linear-gradient(#7d2fe0,#4b14a8);border-color:var(--neo);box-shadow:0 0 14px var(--neo),0 0 0 1px #ffd0f6 inset,0 3px 0 rgba(20,0,50,.6)}
+#hBrakes{position:absolute;left:0;right:0;bottom:calc(var(--safe-b) + 46px);text-align:center;font-size:30px;font-variant-numeric:tabular-nums;text-shadow:0 2px 0 rgba(0,0,0,.45),0 0 10px rgba(0,0,0,.3)}
+#hBrakes.out{color:#ff8a8a}
+#stList{display:flex;flex-direction:column;gap:6px}
+.stch{font-size:15px;letter-spacing:.06em;margin:8px 2px 2px;color:#e8d6ff}
+.stgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.stlv{position:relative;border:1.5px solid rgba(201,162,255,.6);border-radius:12px;background:linear-gradient(var(--deep2),var(--deep));color:#fff;padding:6px 2px 4px;font:inherit;display:flex;flex-direction:column;align-items:center;gap:1px;box-shadow:0 2px 0 rgba(20,0,50,.6)}
+.stlv b{font-size:19px;line-height:1}
+.stlv .st{font-size:11px;color:#ffd84a;letter-spacing:-.04em}
+.stlv .st i{font-style:normal;color:rgba(255,255,255,.22)}
+.stlv .tw{position:absolute;top:-6px;right:-4px;font-size:11px}
+.stlv.lock{opacity:.4}
+.stlv.sel{border-color:var(--neo);box-shadow:0 0 12px var(--neo)}
+.stlv.next{animation:stpulse 1.4s ease-in-out infinite}
+@keyframes stpulse{50%{box-shadow:0 0 14px #ffd84a}}
+#stCard{margin-top:8px;padding:10px 12px;border-radius:16px;background:rgba(10,0,40,.55);border:1.5px solid rgba(201,162,255,.6);text-align:center}
+#stGoals{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:6px;font-size:14px}
+#stGoals span{background:rgba(255,255,255,.1);border-radius:10px;padding:3px 8px}
 </style>
 </head>
 <body>
@@ -380,6 +401,7 @@ input[type=text]{border-color:#9b4dff;box-shadow:0 0 10px rgba(181,107,255,.5)}
     <div class="wallet"><div class="coins sh"><span class="coin"></span><span id="coins">0</span></div><div class="coins sh"><span class="pcoin"></span><span id="pinks">0</span></div><div class="coins sh"><span class="gcoin"></span><span id="gems">0</span></div></div>
   </div>
   <div id="modes"><button class="chip sel" id="mDay">📅 DÍA</button><button class="chip" id="mGp">🏁 GRAN PREMIO<span class="dot hide" id="gpDot"></span></button><button class="chip" id="mDuel">⚔️ DUELOS</button></div>
+  <div id="modes2"><button class="chip" id="mSurv">♾️ SUPERVIVENCIA</button><button class="chip" id="mBrake">🛑 FRENO PROHIBIDO</button><button class="chip" id="mStory">📖 HISTORIA</button></div>
   <div id="mid">
     <div id="bubbles"></div>
     <div id="side">
@@ -405,6 +427,7 @@ input[type=text]{border-color:#9b4dff;box-shadow:0 0 10px rgba(181,107,255,.5)}
   <div id="hRival" class="hide"><img class="av" id="hrAv" alt=""><div class="tx"><span class="nm" id="hrName"></span><span class="tm" id="hrTime"></span></div></div>
   <div id="banner"></div>
   <div id="hint">Mantén pulsado para acelerar · suelta para frenar</div>
+  <div id="hBrakes" class="hide">🛑 0</div>
   <div id="hLap">VUELTA 1/2</div>
   <div class="bl"><button class="cbtn" id="hRestart" aria-label="Reiniciar">↻</button></div>
 </div>
@@ -493,6 +516,18 @@ input[type=text]{border-color:#9b4dff;box-shadow:0 0 10px rgba(181,107,255,.5)}
 </div>
 
 <!-- tabla completa -->
+<!-- modo historia (2026-12-05) -->
+<div class="panel hide" id="pStory">
+  <div class="phead"><button class="ibtn" id="bStBack">←</button><h2 class="sh">HISTORIA<div class="sub" id="stCount"></div></h2><div style="width:40px"></div></div>
+  <div class="pbody" id="stList"></div>
+  <div id="stCard" class="hide">
+    <div class="sh" id="stTitle" style="font-size:22px"></div>
+    <div class="muted" id="stInfo"></div>
+    <div id="stGoals"></div>
+    <button class="gbtn" id="stPlay" style="font-size:22px;margin-top:8px">JUGAR</button>
+  </div>
+</div>
+
 <div class="panel hide" id="pBoard">
   <div class="phead"><button class="ibtn" id="bBoardBack">←</button><h2 class="sh">CLASIFICACIÓN<div class="sub" id="bbName"></div></h2><div style="width:40px"></div></div>
   <div class="seg"><button id="bmDay" class="sel">DIARIA</button><button id="bmWeek">SEMANAL</button></div>
@@ -568,6 +603,6 @@ input[type=text]{border-color:#9b4dff;box-shadow:0 0 10px rgba(181,107,255,.5)}
 </div>
 
 <div id="toast"></div>
-<script type="module" src="js/main.js?v=20261205d"></script>
+<script type="module" src="js/main.js?v=20261206a"></script>
 </body>
 </html>
