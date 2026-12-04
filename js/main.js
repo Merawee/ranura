@@ -1,11 +1,11 @@
-import { buildTrack, buildSurvival, worldAt, onBridge, W } from './track.js?v=20261206a';
-import { STEP, LAPS, P as PHYS, newCar, step, makeBot, simulateBot, brakeBudget } from './physics.js?v=20261206c';
-import * as story from './story.js?v=20261206i';
-import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js?v=20261206a';
+import { buildTrack, buildSurvival, worldAt, onBridge, W } from './track.js?v=20261206j';
+import { STEP, LAPS, P as PHYS, newCar, step, makeBot, simulateBot, brakeBudget } from './physics.js?v=20261206j';
+import * as story from './story.js?v=20261206j';
+import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js?v=20261206j';
 import { VEH, CATS, FREE, LEGS, RARITY, RAR_ORDER, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, CUST_COLORS, CUST_EXTRAS, CUST_TIRES, CUST_GLASS, CUST_TRAILS, customVeh, wheeled, PAINTS, PAINT_MAP } from './vehicles.js?v=20261204e';
 import * as net from './net.js?v=20261206d';
 import { TRAILS, TR_MAP, TR_CATS, LEGACY_TR, trailSim, trailDraw } from './trails.js?v=20261204a';
-import * as meta from './meta.js?v=20261206b';
+import * as meta from './meta.js?v=20261206j';
 import { ROBOTS } from './robots.js?v=20261203q';
 import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks, gpSat, nextGpSat, gpId, gpClosed, gpMap, GP_FIRST } from './maps.js?v=20261205a';
 
@@ -177,7 +177,7 @@ const tracks = {}, shapes = {};
 // solo el trazado y el mundo (para nombres de días pasados); m = {id, day, seed, mode, from}
 function shapeOf(m) {
   if (!shapes[m.id]) {
-    const t = m.surv ? buildSurvival(m.seed) : buildTrack(m.seed, m.mode, m.from); t.free = true;
+    const t = m.surv ? buildSurvival(m.seed) : buildTrack(m.seed, m.mode, m.from, m.shape); t.free = true;
     if (m.laps) t.laps = m.laps;
     if (m.surv) t.vmaxAt = survVmax;
     shapes[m.id] = { t, w: buildWorld(t) };
@@ -208,7 +208,7 @@ const getBrake = (d) => trOf({ id: 'fp' + ymd(d), day: d, seed: 'freno-' + d, mo
 const getStory = (n) => {
   // solo se guarda en memoria el nivel que se mira (y el que está en pista)
   for (const id of Object.keys(tracks)) if (/^st\d+$/.test(id) && id !== 'st' + n && id !== TR.id) { delete tracks[id]; delete shapes[id]; }
-  const L = story.levelDef(n); return trOf({ id: 'st' + n, day: today(), seed: L.seed, mode: L.size, from: L.from, laps: L.laps, brake: L.brake, night: L.night, clean: L.clean, level: n, f2: L.f2, f3: L.f3 }, 'story'); };
+  const L = story.levelDef(n); return trOf({ id: 'st' + n, day: today(), seed: L.seed, mode: L.size, from: L.from, shape: L.shape, laps: L.laps, brake: L.brake, night: L.night, clean: L.clean, level: n, f2: L.f2, f3: L.f3 }, 'story'); };
 let day = today();
 let TR = getT(day), T = TR.t;
 const laps = () => T.laps || LAPS;   // vueltas del circuito en pista (los del día: 2, GP: 5, duelo: 2)

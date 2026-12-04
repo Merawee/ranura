@@ -97,7 +97,14 @@ const SHAPES = {
   limacon: (t) => { const r = 0.3 + Math.cos(t); return [r * Math.cos(t), r * Math.sin(t)]; },
   wave: (t) => [Math.cos(t), Math.sin(3 * t) * 0.5],
   knot: (t) => [Math.sin(t) + 2 * Math.sin(2 * t), Math.cos(t) - 2 * Math.cos(2 * t)],
+  // formas solo para la historia (2026-12-04, «hazlos un poquito variados»): no están en MIX, así que no cambian
+  // ningún mapa del día, GP, duelo ni freno; solo se usan pasando `force` a buildTrack. No piden cruce.
+  trefoil: (t) => { const r = 1 + 0.42 * Math.cos(3 * t); return [r * Math.cos(t), r * Math.sin(t)]; },
+  peanut: (t) => { const r = 1 - 0.38 * Math.cos(2 * t); return [r * Math.cos(t) * 1.25, r * Math.sin(t)]; },
+  square: (t) => { const c = Math.cos(t), s = Math.sin(t), r = 1 / Math.pow(Math.pow(Math.abs(c), 4) + Math.pow(Math.abs(s), 4), 0.25); return [r * c, r * s]; },
+  star: (t) => { const r = 1 + 0.26 * Math.cos(5 * t); return [r * Math.cos(t), r * Math.sin(t)]; },
 };
+const NOCROSS = new Set(['loop', 'trefoil', 'peanut', 'square', 'star']);
 const MIX = {
   sprint: [['loop', 0.45], ['eight', 0.3], ['limacon', 0.25]],
   pro: [['loop', 0.22], ['eight', 0.22], ['limacon', 0.18], ['wave', 0.2], ['knot', 0.18]],
@@ -174,12 +181,12 @@ export const LAPS_OF = { sprint: 2, pro: 2, gp: 5, duel: 2 };
 // mode: 'sprint' | 'pro' | 'gp' | 'duel'
 // `from`: intento por el que empezar (los mapas fijos guardan el que funcionó
 // para generarse al instante; el resultado es idéntico)
-export function buildTrack(dayId, mode, from = 0) {
+export function buildTrack(dayId, mode, from = 0, force = null) {
   const seed = hashStr(dayId + ':' + mode + ':ranura2');
   const pro = mode !== 'sprint';
   const { rx, ry, minR } = SIZE[mode];
   const big = !!SIZE[mode].big;
-  const want = pick(mulberry32(seed), MIX[mode] || MIX.pro);
+  const want = force || pick(mulberry32(seed), MIX[mode] || MIX.pro);
   for (let attempt = from; attempt < 400; attempt++) {
     const rng = mulberry32(seed + attempt * 7919);
     const shape = attempt < 250 ? want : 'loop';
@@ -220,7 +227,7 @@ export function buildTrack(dayId, mode, from = 0) {
     g = geometry(pts);
     const xs = findCrossings(pts, g.tx, g.ty);
     if (!xs) continue;
-    if (shape !== 'loop' && xs.length === 0) continue;  // la forma pedía cruce
+    if (!NOCROSS.has(shape) && xs.length === 0) continue;  // la forma pedía cruce
     if (xs.length > (big ? 4 : pro ? 3 : 2)) continue;
     const clear = Math.ceil(320 / DS);
     const near0 = (i) => Math.min(i, m - i) < clear;

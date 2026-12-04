@@ -4,7 +4,7 @@
 //  - libre: el coche se mueve por los 3 carriles. Si va demasiado rápido en una
 //    curva se abre hacia fuera; al soltar en una curva se cierra hacia dentro
 //    (por dentro el recorrido es más corto). Con gas y agarre mantiene su carril.
-import { W, DS, sample } from './track.js?v=20261206a';
+import { W, DS, sample } from './track.js?v=20261206j';
 
 export const STEP = 1 / 240;
 export const LAPS = 2;
