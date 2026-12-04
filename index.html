@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#1559c4">
+<meta name="color-scheme" content="only light">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="description" content="Shiwotrace: carreras contrarreloj con un solo dedo. Un mapa nuevo cada día para dominarlo, fantasmas y un garaje con 94 vehículos. Liga semanal con premio legendario.">
@@ -24,7 +25,7 @@ PICTURE: el propio circuito vivo de fondo; paneles azules encima.
 COLOUR and TYPE: azul #1559c4 para paneles, verde #2fcf4f para la acción, amarillo #ffd23f para monedas y récords; Baloo 2.
 LAYOUT: vertical; barra del mapa del día con cuenta atrás arriba, clasificación en burbujas a la izquierda, botón CORRER abajo.
 */
-:root{--blue:#1a63d6;--blue2:#1550b5;--blue3:#0f3d8f;--green:#2fcf4f;--green2:#1fa63a;--yel:#ffd23f;--red:#ff4d5a;--ink:#0d1b33;--safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px)}
+:root{color-scheme:only light;--blue:#1a63d6;--blue2:#1550b5;--blue3:#0f3d8f;--green:#2fcf4f;--green2:#1fa63a;--yel:#ffd23f;--red:#ff4d5a;--ink:#0d1b33;--safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overflow:hidden;background:#0f3d8f;color:#fff;font:700 16px/1.25 'Baloo 2',system-ui,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
 #game{position:fixed;inset:0;width:100vw;height:100dvh;display:block;touch-action:none}
@@ -52,7 +53,7 @@ img.av{border-radius:50%;display:block}
 #tourClock{font-size:22px;line-height:1;font-variant-numeric:tabular-nums}
 .ibtn{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:22px}
 .coins{display:flex;align-items:center;gap:5px;font-size:18px;background:rgba(0,0,0,.22);padding:3px 10px 3px 6px;border-radius:999px}
-.coin{display:inline-block;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3a0,#ffd23f 45%,#e0a100);box-shadow:inset 0 -2px 0 rgba(0,0,0,.2);vertical-align:-3px}
+.coin{display:inline-block;width:18px;height:18px;border-radius:50%;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cdefs%3E%3CradialGradient id='g' cx='35%' cy='35%' r='70%'%3E%3Cstop offset='0' stop-color='%23fff3a0'/%3E%3Cstop offset='.45' stop-color='%23ffd23f'/%3E%3Cstop offset='1' stop-color='%23e0a100'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='10' cy='10' r='10' fill='%23b07d00'/%3E%3Ccircle cx='10' cy='9' r='9' fill='url(%23g)'/%3E%3C/svg%3E") center/100% 100% no-repeat;vertical-align:-3px;forced-color-adjust:none}
 .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:none}
 .chips::-webkit-scrollbar{display:none}
 #tabs{background:var(--blue3);padding:6px 8px}
@@ -140,7 +141,7 @@ input[type=text]{width:100%;font:700 20px 'Baloo 2',sans-serif;padding:10px 14px
 .bar i{display:block;height:100%;background:linear-gradient(90deg,#4fd1ff,#7dff9a);border-radius:999px;transition:width .8s}
 .splits{display:flex;justify-content:center;gap:12px;font-size:14px;color:#cfe6ff;margin-top:4px}
 /* tienda (antes garaje) */
-.pcoin{display:inline-block;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff,#ffc2e2 45%,#f78fc4);box-shadow:inset 0 -2px 0 rgba(150,30,90,.25);vertical-align:-3px}
+.pcoin{display:inline-block;width:18px;height:18px;border-radius:50%;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cdefs%3E%3CradialGradient id='g' cx='35%' cy='35%' r='70%'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='.45' stop-color='%23ffc2e2'/%3E%3Cstop offset='1' stop-color='%23f78fc4'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='10' cy='10' r='10' fill='%23c85a95'/%3E%3Ccircle cx='10' cy='9' r='9' fill='url(%23g)'/%3E%3C/svg%3E") center/100% 100% no-repeat;vertical-align:-3px;forced-color-adjust:none}
 .wallet{display:flex;flex-direction:column;gap:3px}
 .wallet .coins{font-size:15px;padding:1px 8px 1px 4px}
 .wallet .coin,.wallet .pcoin{width:15px;height:15px}
