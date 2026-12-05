@@ -82,9 +82,20 @@ function snapshot() {
 }
 // a = este dispositivo, b = la nube (la misma cuenta). Lo ganado se suma como unión o máximo;
 // monedas, vehículo en uso, nombre y casco vienen de la copia tocada más recientemente.
+// Monedas, rosas y diamantes (arreglo 2026-12-05: un PC con una copia vieja de la cuenta que abría el
+// regalo antes de bajar la nube era «el más reciente» y pisaba el saldo del móvil): se suma a la nube lo
+// que este dispositivo ganó o gastó desde su última copia acordada con ella (`wBase`, solo local).
+const WALLET = ['coins', 'pink', 'gems'];
+const walletOf = (d) => (d ? { coins: d.coins | 0, pink: d.pink ?? 75, gems: d.gems | 0 } : undefined);
 function mergeSave(a, b) {
   const n = (b.at || 0) > (a.at || 0) ? b : a, m = { ...a };
-  for (const k of ['name', 'avatar', 'veh', 'coins', 'pink', 'gems', 'cust', 'fav', 'title', 'fxOn', 'div']) if (n[k] !== undefined) m[k] = n[k];
+  for (const k of ['name', 'avatar', 'veh', 'cust', 'fav', 'title', 'fxOn', 'div']) if (n[k] !== undefined) m[k] = n[k];
+  for (const k of WALLET) {
+    if (b[k] === undefined) continue;
+    if (!a.dirty) m[k] = b[k];                                                         // aquí no hay nada sin subir: manda la nube
+    else if (a.wBase) m[k] = Math.max(0, b[k] + ((a[k] | 0) - (a.wBase[k] | 0)));      // nube + lo hecho aquí
+    else if (n === b) m[k] = b[k];                                                     // copias de antes del arreglo
+  }
   m.divs = { ...(b.divs || {}), ...(a.divs || {}) };
   m.duelS = { w: 0, l: 0, d: 0 }; for (const k of ['w', 'l', 'd']) m.duelS[k] = Math.max((a.duelS || {})[k] | 0, (b.duelS || {})[k] | 0);
   m.tries = {};
@@ -117,7 +128,7 @@ function mergeSave(a, b) {
 }
 function adopt(data, rev) {
   const keep = { id: store.id, secret: store.secret, mute: store.mute, pending: store.pending, dirty: store.dirty };
-  store = Object.assign(mergeSave(store, data), keep, { rev });
+  store = Object.assign(mergeSave(store, data), keep, { rev, wBase: walletOf(data) });
   fixStore(); saveLocal(); afterSync();
 }
 // repinta lo que esté a la vista tras recibir datos de la nube
@@ -138,9 +149,9 @@ async function pushSave(keepalive = false) {
   pushing = true; clearTimeout(pushT);
   try {
     for (let i = 0; i < 3; i++) {
-      const n0 = changeN;
-      const r = await net.putSave(me(), snapshot(), store.rev | 0, keepalive);
-      if (r && r.ok) { store.rev = r.rev; if (changeN === n0) store.dirty = false; else schedulePush(); saveLocal(); break; }
+      const n0 = changeN, snap = snapshot();
+      const r = await net.putSave(me(), snap, store.rev | 0, keepalive);
+      if (r && r.ok) { store.rev = r.rev; store.wBase = walletOf(snap); if (changeN === n0) store.dirty = false; else schedulePush(); saveLocal(); break; }
       if (r && r.error === 'conflict') { adopt(r.data, r.rev); continue; }
       break;   // sin registrar aún (noplayer) o sin permiso: se reintenta en el próximo cambio
     }
@@ -163,7 +174,7 @@ async function switchAccount(name, pin) {
   if (!r || !r.ok) return r;
   const keep = { secret: store.secret, mute: store.mute, pinOk: true };
   // si la cuenta aún no tiene copia en la nube, at = 0: al llegar la de su otro dispositivo, manda esa
-  store = Object.assign({ ...(r.data || {}) }, keep, { id: r.id, name: r.name, avatar: r.data && r.data.avatar != null ? r.data.avatar : r.avatar | 0, rev: r.rev | 0, dirty: false, pending: false });
+  store = Object.assign({ ...(r.data || {}) }, keep, { id: r.id, name: r.name, avatar: r.data && r.data.avatar != null ? r.data.avatar : r.avatar | 0, rev: r.rev | 0, dirty: false, pending: false, wBase: walletOf(r.data) });
   if (!r.data) store.at = 0;
   fixStore(); saveLocal();
   return r;
