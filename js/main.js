@@ -4,9 +4,10 @@ import * as reto from './reto.js?v=20261208a';
 import * as story from './story.js?v=20261206j';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js?v=20261206j';
 import { VEH, CATS, FREE, LEGS, RARITY, RAR_ORDER, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, CUST_COLORS, CUST_EXTRAS, CUST_TIRES, CUST_GLASS, CUST_TRAILS, customVeh, wheeled, PAINTS, PAINT_MAP, DIAS } from './vehicles.js?v=20261207a';
-import * as net from './net.js?v=20261206d';
+import * as net from './net.js?v=20261208b';
+import * as rt from './rt.js?v=20261208b';
 import { TRAILS, TR_MAP, TR_CATS, LEGACY_TR, trailSim, trailDraw } from './trails.js?v=20261207a';
-import * as meta from './meta.js?v=20261208a';
+import * as meta from './meta.js?v=20261208b';
 import { ROBOTS } from './robots.js?v=20261203q';
 import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks, gpSat, nextGpSat, gpId, gpClosed, gpMap, GP_FIRST } from './maps.js?v=20261205a';
 
@@ -146,7 +147,7 @@ function afterSync() {
 }
 // monedas de oro, rosas y diamantes en todas las barras
 function wallet() {
-  for (const [id, v] of [['coins', store.coins], ['gCoins', store.coins], ['pinks', store.pink], ['gPink', store.pink], ['gems', store.gems], ['gGems', store.gems], ['mGems', store.gems], ['dCoins', store.coins]]) $(id).textContent = v;
+  for (const [id, v] of [['coins', store.coins], ['gCoins', store.coins], ['pinks', store.pink], ['gPink', store.pink], ['gems', store.gems], ['gGems', store.gems], ['mGems', store.gems], ['dCoins', store.coins], ['oCoins', store.coins]]) $(id).textContent = v;
   $('metaDot').classList.toggle('hide', !meta.passClaimable(store, day));
 }
 function schedulePush() { clearTimeout(pushT); pushT = setTimeout(() => pushSave(), 2500); }
@@ -213,19 +214,18 @@ function trOf(m, kind) {
     let ref = bot.time;
     if (m.brake) { const bb = brakeBudget(t); tr.brakes = bb.budget; ref = Math.max(ref, bb.time); }
     if (kind === 'story') { tr.level = m.level; tr.th2 = ref * m.f2; tr.th3 = ref * m.f3; }
-    if (kind === 'story' || kind === 'chal') { tr.night = !!m.night; tr.clean = !!m.clean; }
-    if (kind === 'chal') { tr.reto = m.reto; tr.goal = ref * reto.GOAL_F; }   // objetivo del Reto del día
+    if (kind === 'story') { tr.night = !!m.night; tr.clean = !!m.clean; }
   }
   return tracks[m.id];
 }
 const getT = (day) => trOf(mapForDay(day), 'day');
 const getGp = (sat) => trOf(gpMap(sat), 'gp');
 const getDuelTR = (seed) => trOf({ id: 'duel:' + seed, day: today(), seed, mode: 'duel', from: 0 }, 'duel');
+// carrera online (2026-12-08): circuito pro de 2 vueltas con la semilla que da el servidor a la sala
+const getOnlineTR = (seed) => trOf({ id: 'on:' + seed, day: today(), seed, mode: 'pro', from: 0, laps: 2 }, 'online');
 // Modos de 2026-12-05: Supervivencia (pista sin fin del día), Freno prohibido (mapa propio del día) e Historia (niveles fijos)
 const ymd = (d) => d.replace(/-/g, '');
 const getSurv = (d) => trOf({ id: 'sv' + ymd(d), day: d, seed: 'surv-' + d, surv: true }, 'surv');
-// Reto del día (2026-12-08, sustituye a Freno prohibido; misma tabla online 'fp' + AAAAMMDD)
-const getReto = (d) => { const r = reto.retoFor(d); return trOf({ id: 'fp' + ymd(d), day: d, seed: r.seed, mode: 'pro', from: r.from, laps: r.laps, brake: r.brake, night: r.night, clean: r.clean, ph: r.ph, reto: r }, 'chal'); };
 const getStory = (n) => {
   // solo se guarda en memoria el nivel que se mira (y el que está en pista)
   for (const id of Object.keys(tracks)) if (/^st\d+$/.test(id) && id !== 'st' + n && id !== TR.id) { delete tracks[id]; delete shapes[id]; }
@@ -233,9 +233,9 @@ const getStory = (n) => {
 let day = today();
 let TR = getT(day), T = TR.t;
 const laps = () => T.laps || LAPS;   // vueltas del circuito en pista (los del día: 2, GP: 5, duelo: 2)
-let mode = 'day';                    // qué se ve en el inicio: 'day' | 'gp' | 'surv' | 'chal' (duelos e historia van por su panel)
+let mode = 'day';                    // qué se ve en el inicio: 'day' | 'gp' | 'surv' (duelos, online e historia van por su panel; el Reto del día 'chal' se quitó el 2026-12-08)
 // el circuito que corresponde a lo que se ve en el inicio
-const modeTR = () => (mode === 'gp' ? getGp(gpShown()) : mode === 'surv' ? getSurv(day) : mode === 'chal' ? getReto(day) : getT(day));
+const modeTR = () => (mode === 'gp' ? getGp(gpShown()) : mode === 'surv' ? getSurv(day) : getT(day));
 const MODE_NAME = { surv: 'Supervivencia', chal: 'el Reto del día' }, MODE_TITLE = { surv: 'Supervivencia', chal: 'Reto del día' };
 const gpActive = () => !!gpSat(day);                       // ¿hay Gran Premio en marcha (sábado o domingo)?
 const gpShown = () => gpSat(day) || nextGpSat(day);        // el GP que se enseña en la pestaña: el de este finde o el próximo
@@ -260,8 +260,8 @@ window.addEventListener('resize', layout);
 function useTR(tr) {
   if (TR !== tr) {
     TR.ground.cache.clear();
-    if (TR.kind === 'duel' || TR.kind === 'story') { delete tracks[TR.id]; delete shapes[TR.id]; }          // cada duelo es único; los niveles se rehacen al instante
-    else if ((TR.kind === 'day' || TR.kind === 'surv' || TR.kind === 'chal') && TR.day !== day) { delete tracks[TR.id]; if (TR.kind !== 'day') delete shapes[TR.id]; }   // el día de ayer ya no hace falta
+    if (TR.kind === 'duel' || TR.kind === 'story' || TR.kind === 'online') { delete tracks[TR.id]; delete shapes[TR.id]; }          // cada duelo y sala son únicos; los niveles se rehacen al instante
+    else if ((TR.kind === 'day' || TR.kind === 'surv') && TR.day !== day) { delete tracks[TR.id]; if (TR.kind !== 'day') delete shapes[TR.id]; }   // el día de ayer ya no hace falta
   }
   TR = tr; T = TR.t;
   TR.ground.setScale(S);
@@ -363,7 +363,7 @@ const pb = () => store.pb[TR.id] || null;
 function resetDemo() { demo = newCar(); demoPrev = { ...demo }; demoBot = makeBot(T, 0.93); }
 
 function showOnly(...ids) {
-  for (const id of ['home', 'hud', 'pReg', 'pRes', 'pGarage', 'pProfile', 'pBoard', 'pSet', 'pRival', 'pMsg', 'pGift', 'pMeta', 'pDuel', 'pStory']) $(id).classList.toggle('hide', !ids.includes(id));
+  for (const id of ['home', 'hud', 'pReg', 'pRes', 'pGarage', 'pProfile', 'pBoard', 'pSet', 'pRival', 'pMsg', 'pGift', 'pMeta', 'pDuel', 'pStory', 'pOnline']) $(id).classList.toggle('hide', !ids.includes(id));
 }
 
 function startRace() {
@@ -380,19 +380,19 @@ function startRace() {
     if (TR.kind === 'day') store.tries = { [TR.id]: ((store.tries || {})[TR.id] | 0) + 1 };   // intentos del mapa de hoy; se reinicia con cada mapa
     save();
   }
-  $('hRestart').classList.toggle('hide', TR.kind === 'duel');   // en un duelo no se repite: una sola carrera
+  $('hRestart').classList.toggle('hide', noRepeat());   // en un duelo o una carrera online no se repite: una sola carrera
   $('hLap').textContent = TR.kind === 'surv' ? '0 m' : `VUELTA 1/${laps()}`; $('hTime').textContent = '00.00'; $('hDelta').textContent = '';
   $('hBrakes').classList.toggle('hide', brakesLeft == null); $('hBrakes').classList.remove('out');
   if (TR.kind === 'surv') { rival = null; loadBoard(TR.id); buildTombs(); }
   else if (TR.kind === 'story') { const g = storyGhost[TR.level]; rival = g ? { name: 'Tu mejor', time: g.ms, ghost: g.ghost, car: store.veh, avatar: store.avatar, me: true } : null; }
   const h = $('hint'); h.classList.toggle('hide', store.races > 3); h.style.opacity = 1;
-  if (TR.kind !== 'surv' && TR.kind !== 'story' && (!rival || rival.auto)) { pickDefaultRival(); loadBoard(TR.id); }
-  if (TR.kind === 'chal') banner(reto.retoTitle(TR.reto), 1300);
+  if (TR.kind === 'online') { rival = null; onRemote.clear(); onSendT = 0; if (onLate > 0) countT = Math.min(LIGHT * 2 - STEP, onLate); onLate = 0; }   // los rivales van en directo
+  else if (TR.kind !== 'surv' && TR.kind !== 'story' && (!rival || rival.auto)) { pickDefaultRival(); loadBoard(TR.id); }
   autoBot = AUTO ? makeBot(T, 0.985) : null;
   showRivalPill();
   const p = worldAt(T, 0, 0); cam.x = p.x; cam.y = p.y;
 }
-function exitToMenu() { state = 'menu'; banner(''); if (TR.kind === 'duel' && duel) abandonDuel(); if (TR.kind === 'story') openStory(TR.level); else openHome(); }
+function exitToMenu() { state = 'menu'; banner(''); if (TR.kind === 'duel' && duel) abandonDuel(); if (TR.kind === 'online') { leaveOnline(true); toast('Has abandonado la carrera online'); } if (TR.kind === 'story') openStory(TR.level); else openHome(); }
 
 let bannerT = 0;
 function banner(text, ms = 1000) {
@@ -430,7 +430,7 @@ function tick() {
   if (ticks === 240) lights = 0;
   if (r === 'crash') {
     car.bridge = onBridge(T, car.s); noise(0.2, 0.08); voz(); buzz(60);
-    if (TR.kind === 'surv' || TR.clean) { endAt = car.s; storyFail = TR.kind !== 'surv'; banner(TR.kind === 'surv' ? '¡FIN!' : TR.kind === 'chal' ? '¡FUERA! RETO FALLADO' : '¡FUERA! NIVEL FALLADO', 1400); }
+    if (TR.kind === 'surv' || TR.clean) { endAt = car.s; storyFail = TR.kind !== 'surv'; banner(TR.kind === 'surv' ? '¡FIN!' : '¡FUERA! NIVEL FALLADO', 1400); }
     else banner('¡FUERA!', 800);
   }
   if (TR.kind === 'surv' && endAt == null) {
@@ -499,8 +499,9 @@ const missionEv = (ev, n = 1) => applyMissions(meta.missionEvent(store, day, ev,
 
 // ---------- fin de carrera ----------
 async function finish() {
-  if (TR.kind === 'surv' || TR.kind === 'chal' || TR.kind === 'story') return finishMode();
-  $('bCont').textContent = 'CONTINUAR';
+  if (TR.kind === 'surv' || TR.kind === 'story') return finishMode();
+  if (TR.kind === 'online') return finishOnline();
+  $('bCont').textContent = 'CONTINUAR'; $('bAgain').textContent = 'REPETIR';
   state = 'done';
   ghostRec.push([Math.round(T.L * laps() * 10) / 10, Math.round(car.d)]);
   const time = finishTime, ms = Math.round(time * 1000);
@@ -575,19 +576,19 @@ async function finish() {
     loadBoard(TR.id);
   } catch { store.pending = true; save(); }
 }
-// Fin de carrera de los modos (Supervivencia, Reto del día —antes Freno prohibido— e Historia).
+// Fin de carrera de los modos (Supervivencia e Historia; el Reto del día se quitó el 2026-12-08).
 // Mismos premios básicos que una carrera normal; no dan medallas ni copas ni entran en el historial.
 async function finishMode() {
   state = 'done';
-  const k = TR.kind, surv = k === 'surv', chal = k === 'chal', sto = k === 'story';
+  const k = TR.kind, surv = k === 'surv', sto = k === 'story';
   const time = finishTime, ms = Math.round(time * 1000);
   const dist = surv ? Math.max(1, Math.min(200000, Math.floor(endAt ?? car.s))) : 0;
-  const failed = (sto || chal) && storyFail;   // nivel o reto «sin salirse» en el que te saliste
+  const failed = sto && storyFail;   // nivel «sin salirse» en el que te saliste
   if (!surv) ghostRec.push([Math.round((failed ? car.s : T.L * laps()) * 10) / 10, Math.round(car.d)]);
   // salirse a propósito en segundos no da nada: el nivel fallado no paga y la supervivencia paga por km
   const pays = !AUTO && !failed && (!surv || dist >= 1000);
   let coins = pays && !surv ? 5 : 0, pink = pays ? RACE_PINK : 0, gems = 0, xp = pays ? 20 : 0;
-  let improved = false, old = null, stars = 0, prevStars = 0, passPts = 0, goalHit = false;
+  let improved = false, old = null, stars = 0, prevStars = 0, passPts = 0;
   const lines = [], passWhy = [];
   const md = modesToday(), prevChests = md.chests | 0;
   if (surv) {
@@ -606,16 +607,6 @@ async function finishMode() {
       if (n > prevChests) { md.chests = n; let cp = 0; for (let i = prevChests + 1; i <= n; i++) cp += reto.svChest(i).pts; passWhy.push(`${cp} por los cofres`); }
       // pase: 2 puntos por km, como mucho 40
       const kp = Math.min(40, Math.floor(dist / 1000) * 2); if (kp) { passPts += kp; passWhy.unshift(`${kp} por los km`); }
-    }
-  } else if (chal) {
-    if (!failed) {
-      old = pb(); improved = !AUTO && (!old || ms < old.ms);
-      if (improved) store.pb[TR.id] = { ms, ghost: ghostRec };
-      if (improved && old) coins += 5;
-      goalHit = time <= TR.goal;
-      // premios del reto, una vez al día: terminarlo y bajar del objetivo
-      if (!AUTO && !md.done) { md.done = true; const r = reto.RETO_DONE; coins += r.gold; pink += r.pink; passPts += r.pts; passWhy.push(`${r.pts} por el reto`); lines.push(`🎯 ¡Reto del día terminado! ${rewardText(r)}`); }
-      if (!AUTO && goalHit && !md.goal) { md.goal = true; const r = reto.RETO_GOAL; coins += r.gold; pink += r.pink; passPts += r.pts; passWhy.push(`${r.pts} por el objetivo`); lines.push(`🏆 ¡Has bajado del objetivo del reto! ${rewardText(r)}`); }
     }
   } else {
     const n = TR.level;
@@ -637,21 +628,19 @@ async function finishMode() {
     const ev = [['race', 1], ['laps', surv ? Math.floor(dist / 4000) : laps()]];
     if (sto) ev.push(['medal', stars]);
     if (!car.crashes) ev.push(['clean', 1]);
-    if (chal && improved && old) ev.push(['beat', 1]);
     if (sto && stars > 0) ev.push(['story', 1]);
-    if (chal) { ev.push(['reto', 1]); if (goalHit) ev.push(['retogoal', 1]); }
     if (surv) { const km = Math.floor(dist / 1000); ev.push(['svkm', km], ['svdist', km], ['svchest', Math.max(0, Math.min(reto.SV_CHEST_MAX, Math.floor(dist / reto.SV_CHEST_M)) - prevChests)]); }
     for (const [e, n] of ev) if (n > 0) applyMissions(meta.missionEvent(store, day, e, n), lines);
     const st = meta.touchStreak(store, day);
     if (st) { grant(st.reward); lines.push(`🔥 Racha: día ${st.n}${st.k === 7 ? ' · ¡semana completa, premio doble!' : ''} · ${rewardText(st.reward)}${st.lost ? `<br><span class="muted">Se perdió la racha anterior de ${st.lost} días</span>` : ''}`); }
-    passLines(sto ? !failed : chal && time < ghostTarget() / 1000, !surv && !car.crashes, lines, passPts, passWhy);
+    passLines(sto && !failed, !surv && !car.crashes, lines, passPts, passWhy);
   }
   $('rExtra').innerHTML = lines.map((l) => `<div>${l}</div>`).join('');
-  $('rHead').textContent = surv ? '♾️ SUPERVIVENCIA' : chal ? `🎯 RETO DEL DÍA${failed ? ' · FALLADO' : ''}` : `📖 NIVEL ${TR.level}${failed ? ' · FALLADO' : ''}`;
+  $('rHead').textContent = surv ? '♾️ SUPERVIVENCIA' : `📖 NIVEL ${TR.level}${failed ? ' · FALLADO' : ''}`;
   $('rTime').textContent = surv ? fmtDist(dist) : fmt(time);
   const tag = $('rTag');
   if (AUTO) { tag.textContent = 'PILOTO AUTOMÁTICO · NO CUENTA'; tag.className = 'tag'; }
-  else if (failed) { tag.textContent = chal ? 'Te has salido: en el reto de hoy no se puede' : 'Te has salido: en este nivel no se puede'; tag.className = 'tag'; }
+  else if (failed) { tag.textContent = 'Te has salido: en este nivel no se puede'; tag.className = 'tag'; }
   else if (sto) { tag.textContent = stars > prevStars ? (prevStars ? '¡MÁS ESTRELLAS!' : '¡NIVEL SUPERADO!') : `Tu mejor: ${fmt((store.story.t[TR.level] || ms) / 1000)}`; tag.className = stars > prevStars ? 'tag ok' : 'tag'; }
   else if (improved && old) { tag.textContent = 'NUEVO RÉCORD PERSONAL'; tag.className = 'tag ok'; }
   else if (improved) { tag.textContent = 'PRIMERA MARCA DE HOY'; tag.className = 'tag ok'; }
@@ -660,8 +649,7 @@ async function finishMode() {
   const chip = (t) => { const e = document.createElement('span'); e.textContent = t; sp.append(e); };
   if (surv) { chip(`Tiempo ${fmt(time)}`); chip(`Vel. máx. +${Math.round((survVmax(dist) / PHYS.VMAX - 1) * 100)} %`); }
   else lapTimes.forEach((l, i) => chip(`V${i + 1} ${fmt(l)}`));
-  if (chal) chip(goalHit ? `🏆 Objetivo ${fmt(TR.goal)} ✓` : `Objetivo: ${fmt(TR.goal)}`);
-  if ((chal || sto) && TR.brakes != null) chip(`Frenos: ${TR.brakes - Math.max(0, brakesLeft)} de ${TR.brakes}`);
+  if (sto && TR.brakes != null) chip(`Frenos: ${TR.brakes - Math.max(0, brakesLeft)} de ${TR.brakes}`);
   if (car.crashes && !surv) chip(`${car.crashes} salida${car.crashes > 1 ? 's' : ''}`);
   $('rMedalBox').classList.toggle('hide', !sto);
   if (sto) {
@@ -669,7 +657,7 @@ async function finishMode() {
     $('rMedalName').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
     $('rNext').textContent = failed ? 'Termina sin salirte para pasar' : stars === 3 ? '¡Tres estrellas!' : `${'★'.repeat(stars + 1)}: baja de ${fmt(stars === 2 ? TR.th3 : TR.th2)}`;
   }
-  $('bAgain').classList.remove('hide');
+  $('bAgain').classList.remove('hide'); $('bAgain').textContent = 'REPETIR';
   $('bCont').textContent = sto ? (!failed && TR.level < story.STORY_N ? 'SIGUIENTE' : 'NIVELES') : 'CONTINUAR';
   $('rCoins').textContent = '+' + coins; $('rPink').textContent = '+' + pink; $('rXp').textContent = `+${xp} XP`;
   const li = levelInfo(store.xp);
@@ -1026,6 +1014,7 @@ function render(alpha, dt) {
       if (!q) continue;
       ents.push({ key: x.key, veh: VEH[x.car] || VEH[0], p: pose(q.s, q.d, q.dd, q.v, 0, 0), v: q.v, drift: 0, on: true, br: onBridge(T, q.s), alpha: 0.25, label: x.name, ghost: true });
     }
+    if (TR.kind === 'online' && room) onEnts(ents, dt);   // los rivales de la sala, en directo
     if (car.crash > 0) {
       const k = 1 - car.crash / 1.0;
       ents.push({ key: 'me', veh: myVeh(), p: { x: car.cx, y: car.cy, ang: car.crot }, v: 0, drift: 1, on: false, br: !!car.bridge, alpha: k > 0.75 ? 1 - (k - 0.75) * 4 : 1, me: true });
@@ -1165,6 +1154,7 @@ function hud() {
   }
   $('hLap').textContent = (TR.kind === 'story' ? `NIVEL ${TR.level} · ` : '') + `VUELTA ${Math.min(laps(), Math.floor(car.s / T.L) + 1)}/${laps()}`;
   if (brakesLeft != null) $('hBrakes').textContent = `🛑 ${brakesLeft}`;
+  if (TR.kind === 'online') { const lp = onLivePlace(), d = $('hDelta'); d.className = lp && lp.place === 1 ? 'dn' : ''; d.textContent = lp ? `${ordinal(lp.place)} de ${lp.n}` : ''; return; }
   const ref = (TR.kind === 'story' ? null : pb()?.ghost) || (rival && rival.ghost);
   const d = $('hDelta');
   if (state === 'race' && ref && car.s > 60) {
@@ -1183,6 +1173,7 @@ function frame(now) {
   if (state === 'count' || state === 'race') {
     acc += dt;
     while (acc >= STEP) { tick(); acc -= STEP; if (state !== 'race' && state !== 'count') break; }
+    if (state === 'race' && TR.kind === 'online') onSend(now);
   } else if (state === 'menu') {
     acc += dt;
     while (acc >= STEP) { demoPrev = { ...demo }; step(T, demo, demoBot(demo)); if (T.open ? demo.s > T.L - 400 : demo.s > T.L * 40) { if (T.open) resetDemo(); else { demo.s -= T.L * 40; demoPrev.s -= T.L * 40; } } acc -= STEP; }
@@ -1199,6 +1190,7 @@ function frame(now) {
 
 // ---------- entrada ----------
 const racing = () => state === 'race' || state === 'count';
+const noRepeat = () => TR.kind === 'duel' || TR.kind === 'online';
 window.addEventListener('pointerdown', (e) => {
   audioInit();
   if (state === 'watch' && !e.target.closest('button')) { state = 'menu'; openHome(); return; }
@@ -1217,9 +1209,9 @@ document.addEventListener('dblclick', (e) => e.preventDefault());
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
   if ([' ', 'ArrowUp', 'w', 'W'].includes(e.key)) { keyDown = true; audioInit(); e.preventDefault(); if (state === 'menu' && !$('home').classList.contains('hide') && ['pMsg', 'pGift', 'pRival', 'pSet', 'pPin'].every((id) => $(id).classList.contains('hide'))) startRace(); }
-  else if ((e.key === 'r' || e.key === 'R') && (racing() || state === 'done') && TR.kind !== 'duel') startRace();
+  else if ((e.key === 'r' || e.key === 'R') && (racing() || state === 'done') && !noRepeat()) startRace();
   else if (e.key === 'Escape' && (racing() || state === 'watch')) exitToMenu();
-  else if (e.key === 'Enter' && state === 'done' && TR.kind !== 'duel') startRace();
+  else if (e.key === 'Enter' && state === 'done' && !noRepeat()) startRace();
 });
 window.addEventListener('keyup', (e) => { if ([' ', 'ArrowUp', 'w', 'W'].includes(e.key)) keyDown = false; });
 
@@ -1241,15 +1233,15 @@ function openHome() {
   state = 'menu';
   if (!store.name) { openReg(); return; }
   rival = null;
-  if (TR.kind === 'duel' || TR.kind === 'story') useTR(modeTR());   // un duelo o un nivel de historia nunca se quedan de fondo
+  if (TR.kind === 'duel' || TR.kind === 'story' || TR.kind === 'online') useTR(modeTR());   // un duelo, una sala online o un nivel de historia nunca se quedan de fondo
   showOnly('home');
   refreshHome();
 }
 function refreshHome() {
-  const gp = TR.kind === 'gp', surv = TR.kind === 'surv', chal = TR.kind === 'chal';
-  $('tourName').textContent = gp ? `Gran Premio · ${TR.w.name} · ${laps()} vueltas` : surv ? `Supervivencia · ${TR.w.name}` : chal ? `Reto del día · ${reto.retoTitle(TR.reto)}` : `Mapa del día · ${TR.w.name}`;
+  const gp = TR.kind === 'gp', surv = TR.kind === 'surv';
+  $('tourName').textContent = gp ? `Gran Premio · ${TR.w.name} · ${laps()} vueltas` : surv ? `Supervivencia · ${TR.w.name}` : `Mapa del día · ${TR.w.name}`;
   $('mDay').classList.toggle('sel', mode === 'day'); $('mGp').classList.toggle('sel', mode === 'gp');
-  $('mSurv').classList.toggle('sel', mode === 'surv'); $('mBrake').classList.toggle('sel', mode === 'chal');
+  $('mSurv').classList.toggle('sel', mode === 'surv'); onCountRefresh();
   $('gpDot').classList.toggle('hide', !gpActive());
   wallet();
   { const ms = meta.missionsFor(store, day), n = ms.filter((m) => m.done).length; $('metaT').textContent = n === ms.length ? 'Misiones ✓' : `Misiones ${n}/${ms.length}`; }
@@ -1259,7 +1251,6 @@ function refreshHome() {
   const nt = (store.tries || {})[TR.id] | 0;
   if (gp) $('myTries').textContent = gpActive() ? (p ? `Tu mejor: ${fmt(p.ms / 1000)} · ${fmtDist(T.L * laps())} en total` : `${laps()} vueltas · ${fmtDist(T.L * laps())} · sábado y domingo`) : `Se corre el sábado y el domingo · premio: legendario + 3 diamantes`;
   else if (surv) { const c = modesToday().chests | 0, nx = Math.min(reto.SV_CHEST_MAX, c + 1); $('myTries').textContent = (p ? `Tu récord de hoy: ${fmtDist(p.ms)}` : 'Si te sales, se acaba') + (c >= reto.SV_CHEST_MAX ? ' · ¡todos los cofres de hoy!' : ` · 🎁 próximo cofre a ${nx * 5} km`); }
-  else if (chal) { const md = modesToday(), r = TR.reto, rules = r.mods.map((k) => reto.MODS[k].desc.replace('unas pocas veces', `${TR.brakes} veces`)).join(' · '); $('myTries').textContent = `${rules} · 🏆 objetivo ${fmt(TR.goal)}${md.goal ? ' ✓' : ''}${p ? ` · tu mejor ${fmt(p.ms / 1000)}` : ''}`; }
   else $('myTries').textContent = `Intentos totales: ${nt}`;
   $('bRace').textContent = gp && !gpActive() ? 'ABRE EL SÁBADO' : 'CORRER';
   $('bRace').disabled = gp && !gpActive();
@@ -1271,14 +1262,14 @@ $('mDay').onclick = () => { if (mode !== 'day') setMode('day'); };
 $('mGp').onclick = () => { if (mode !== 'gp') setMode('gp'); };
 $('mDuel').onclick = () => openDuels();
 $('mSurv').onclick = () => { if (mode !== 'surv') setMode('surv'); };
-$('mBrake').onclick = () => { if (mode !== 'chal') setMode('chal'); };   // botón del Reto del día (antes Freno prohibido)
+$('mOnline').onclick = () => openOnline();   // carrera online en salas (2026-12-08; antes aquí estaba el Reto del día)
 $('mStory').onclick = () => openStory();
 
 // ---------- modo historia (2026-12-05) ----------
 let stSel = 0;
 function openStory(sel) {
   state = 'menu';
-  if (TR.kind === 'story' || TR.kind === 'duel') useTR(modeTR());   // de fondo, el mapa del inicio
+  if (TR.kind === 'story' || TR.kind === 'duel' || TR.kind === 'online') useTR(modeTR());   // de fondo, el mapa del inicio
   stSel = sel || story.frontier(store.story);
   showOnly('pStory');
   renderStory(true);
@@ -1503,9 +1494,10 @@ $('rvWatch').onclick = async () => {
 
 $('bRace').onclick = () => startRace();
 $('hBack').onclick = () => exitToMenu();
-$('hRestart').onclick = () => { if (state === 'watch') { watchT = -0.6; trails.clear(); } else if (TR.kind !== 'duel') startRace(); };
-$('bAgain').onclick = () => { if (TR.kind !== 'duel') startRace(); };
+$('hRestart').onclick = () => { if (state === 'watch') { watchT = -0.6; trails.clear(); } else if (!noRepeat()) startRace(); };
+$('bAgain').onclick = () => { if (TR.kind === 'online') { onResultsLeave(); openOnline(); } else if (TR.kind !== 'duel') startRace(); };
 $('bCont').onclick = () => {
+  if (TR.kind === 'online') onResultsLeave();
   if (TR.kind !== 'story') { openHome(); return; }
   const n = TR.level, next = n < story.STORY_N && story.unlocked(store.story, n + 1) ? n + 1 : n;
   openStory(next);
@@ -2634,9 +2626,314 @@ async function duelAfterRace(ms) {
   duelData = null;
 }
 
+// ---------- carrera online en salas (2026-12-08, a petición del usuario; sustituye al Reto del día) ----------
+// Salas públicas de 2 a 6 pilotos (sin fantasmas ni máquina: si no hay nadie más, no se corre). El servidor
+// (supabase/2026-12-08-online.sql) lleva quién está en cada sala, el LISTO, la hora de salida y los tiempos;
+// las posiciones en directo van por Realtime (js/rt.js). Cada móvil calcula su propio coche con la física de
+// siempre y su tiempo es el de su carrera; la clasificación se ordena por esos tiempos. Los coches de los demás
+// se ven semitransparentes y no chocan. Premios al acabar la sala: ON_PRIZE por puesto (el último no cobra),
+// como mucho ON_PRIZE_DAY carreras con premio al día. store.onLive (solo local) guarda la sala pendiente de cobrar.
+const ON_PRIZE = [{ gold: 120, pink: 40 }, { gold: 60, pink: 20 }, { gold: 30, pink: 10 }];
+const ON_PRIZE_DAY = 10, ON_MAX = 6;
+let room = null;              // {id, seed, status, players, me, startAt (performance.now), kickAt}
+let onPoll = 0, onChan = null, onSendT = 0, onLate = 0, onJoining = false, onCount = 0, onCountAt = 0;
+const onRemote = new Map();   // id -> {s, d, v, t, at, ds, dd} posición en directo de cada rival
+const ordinal = (n) => n + '.º';
+function onCountRefresh() {
+  const b = $('mOnline'); b.innerHTML = '🌐 ONLINE' + (onCount ? ` <span class="onN">${onCount}</span>` : '');
+  if (!net.online || performance.now() - onCountAt < 20000) return;
+  onCountAt = performance.now();
+  net.roomCount().then((n) => { onCount = n | 0; b.innerHTML = '🌐 ONLINE' + (onCount ? ` <span class="onN">${onCount}</span>` : ''); }).catch(() => {});
+}
+async function openOnline() {
+  if (!net.online || !store.name) { toast('La carrera online necesita conexión'); return; }
+  if (!DUEL_AUTO_OK) { toast('El piloto automático no puede correr online'); return; }
+  if (onJoining) return;
+  state = 'menu';
+  if (TR.kind === 'duel' || TR.kind === 'story') useTR(modeTR());
+  if (room) leaveOnline(!(store.onLive && store.onLive.id === room.id && state === 'done'));
+  showOnly('pOnline'); renderOnline('Buscando sala…');
+  onJoining = true;
+  let r = null;
+  try {
+    r = await net.roomJoin(me(), store.veh, store.avatar);
+    if (r && r.error === 'noplayer') { const g = await net.register(me(), store.name, store.avatar); if (g && g.ok) r = await net.roomJoin(me(), store.veh, store.avatar); }
+  } catch (e) { r = { ok: false, error: /room_join|PGRST202/.test(String(e.message)) ? 'nofn' : 'net' }; }
+  onJoining = false;
+  if ($('pOnline').classList.contains('hide')) { if (r && r.ok) net.roomLeave(me(), r.id).catch(() => {}); return; }   // salió mientras buscaba
+  if (!r || !r.ok) { renderOnline(r && r.error === 'nofn' ? 'La carrera online aún no está activada en el servidor.' : 'No se pudo conectar. Prueba otra vez.'); return; }
+  room = { id: r.id, seed: r.seed };
+  roomApply(r, 0);
+  onChan = rt.channel('ranura-room-' + r.id, onMsg);
+  onChan.send('poke', {});
+  // el circuito se prepara mientras se espera (puede tardar 1–2 s en generarse)
+  setTimeout(() => { if (room && room.seed === r.seed && state === 'menu') { useTR(getOnlineTR(r.seed)); renderOnline(); } }, 60);
+  onTimer();
+}
+// deja la sala (keep = false: solo deja de mirarla, p. ej. tras llegar a la meta y cobrar)
+function leaveOnline(quit) {
+  const r = room; room = null;
+  clearTimeout(onPoll);
+  if (onChan) { onChan.close(); onChan = null; }
+  onRemote.clear();
+  if (r && quit) { net.roomLeave(me(), r.id).catch(() => {}); if (store.onLive && store.onLive.id === r.id) { store.onLive = null; save(); } }
+}
+// al salir de la pantalla de resultados: si la sala aún no ha acabado, se sigue mirando en segundo plano para cobrar
+function onResultsLeave() {
+  const r = room; leaveOnline(false);
+  if (r && r.status !== 'done' && store.onLive && store.onLive.id === r.id) bgWatch(r.id);
+}
+// mira cada 3 s una sala en la que ya llegaste a la meta hasta que acabe, y entonces paga el puesto
+function bgWatch(id) {
+  setTimeout(async () => {
+    if (!store.onLive || store.onLive.id !== id) return;
+    if (room && room.id === id) return;   // se está mirando en primer plano
+    let r = null; try { r = await net.roomState(me(), id); } catch { bgWatch(id); return; }
+    if (!r || !r.ok || !r.me) { if (store.onLive && store.onLive.id === id) { store.onLive = null; save(); } return; }
+    if (r.status === 'done') onPay({ id, players: r.players || [] }, true); else bgWatch(id);
+  }, 3000);
+}
+function onMsg(ev, p) {
+  if (!room) return;
+  if (ev === 'pos' && p.id && p.id !== store.id) {
+    const o = onRemote.get(p.id) || {};
+    Object.assign(o, { s: +p.s || 0, d: +p.d || 0, v: +p.v || 0, at: performance.now(), fin: !!p.fin });
+    if (o.ds == null) { o.ds = o.s; o.dd = o.d; }
+    onRemote.set(p.id, o);
+  } else if (ev === 'poke') { clearTimeout(onPoll); onTimer(0); }
+}
+function onTimer(wait) {
+  clearTimeout(onPoll);
+  if (!room) return;
+  const id = room.id;
+  onPoll = setTimeout(async () => {
+    if (!room || room.id !== id) return;
+    const t0 = performance.now();
+    let r = null; try { r = await net.roomState(me(), id); } catch {}
+    if (!room || room.id !== id) return;
+    if (r) roomApply(r, performance.now() - t0);
+    if (room) onTimer();
+  }, wait ?? (room.status === 'wait' ? 1000 : 2000));
+}
+function inLobby() { return !$('pOnline').classList.contains('hide') && state === 'menu'; }
+function roomApply(r, rtt) {
+  if (!room) return;
+  if (!r.ok) {   // la sala ya no existe (p. ej. el móvil estuvo dormido en la sala de espera)
+    if (inLobby()) { leaveOnline(false); openOnline(); }
+    else if (state === 'done') { const id = room.id; leaveOnline(false); if (store.onLive && store.onLive.id === id) { store.onLive = null; save(); } }
+    return;
+  }
+  const now = performance.now();
+  Object.assign(room, { status: r.status, players: r.players || [], me: r.me });
+  room.startAt = r.start_in != null ? now + r.start_in - rtt / 2 : null;
+  room.kickAt = r.kick_in != null ? now + r.kick_in - rtt / 2 : null;
+  if (inLobby()) {
+    if (!r.me) { leaveOnline(false); toast('La carrera empezó sin ti: había que pulsar ESTOY LISTO'); openOnline(); return; }
+    renderOnline();
+    if (r.status === 'race') onSchedule();
+  }
+  if (r.status === 'done') onDone();
+  else if (state === 'done' && TR.kind === 'online') renderOnResults();
+}
+// salida sincronizada: las luces (1,2 s) arrancan para que el «¡YA!» caiga a la hora que dio el servidor
+let onStartT = 0;
+function onSchedule() {
+  clearTimeout(onStartT);
+  if (!room || !room.startAt) return;
+  const id = room.id;
+  onStartT = setTimeout(() => {
+    if (!room || room.id !== id || !inLobby()) return;
+    if (TR.id !== 'on:' + room.seed) useTR(getOnlineTR(room.seed));
+    onLate = Math.max(0, performance.now() - (room.startAt - LIGHT * 2 * 1000)) / 1000;
+    store.onLive = { id: room.id, day }; save();
+    startRace();
+  }, Math.max(0, room.startAt - LIGHT * 2 * 1000 - performance.now()));
+}
+async function onReadyToggle() {
+  if (!room || room.status !== 'wait') return;
+  const mine = (room.players || []).find((q) => q.id === store.id), want = !(mine && mine.ready);
+  if (mine) mine.ready = want; renderOnline();
+  try { const r = await net.roomReady(me(), room.id, want); if (room) { roomApply(r, 0); if (onChan) onChan.send('poke', {}); } } catch { toast('Sin conexión'); }
+}
+$('bOnBack').onclick = () => { leaveOnline(true); openHome(); };
+$('onReady').onclick = () => onReadyToggle();
+window.addEventListener('pagehide', () => { if (room && room.status === 'wait') net.roomLeave(me(), room.id, true).catch(() => {}); });
+setInterval(() => { if (room && inLobby()) renderOnClock(); }, 250);
+function renderOnClock() {
+  const el = $('onInfo'); if (!room || !room.players) return;
+  const ps = room.players, nr = ps.filter((q) => q.ready).length, mine = ps.find((q) => q.id === store.id);
+  if (room.status === 'race' && room.startAt) { const s = Math.max(0, Math.ceil((room.startAt - performance.now()) / 1000)); el.innerHTML = `<b class="onGo">¡SALIDA EN ${s}!</b>`; return; }
+  if (ps.length < 2) el.textContent = 'Esperando a más pilotos… hacen falta al menos 2';
+  else if (room.kickAt && !(mine && mine.ready)) el.textContent = `Pulsa ESTOY LISTO: en ${Math.max(0, Math.ceil((room.kickAt - performance.now()) / 1000))} s se corre sin ti`;
+  else if (room.kickAt && nr < ps.length) el.textContent = `En ${Math.max(0, Math.ceil((room.kickAt - performance.now()) / 1000))} s se corre con los que estén listos (${nr} de ${ps.length})`;
+  else el.textContent = `Listos ${nr} de ${ps.length} · la carrera empieza cuando todos lo estén`;
+}
+function renderOnline(msg) {
+  wallet();
+  const box = $('onBody'); box.textContent = '';
+  $('onName').textContent = room && TR.id === 'on:' + room.seed ? `${TR.w.name} · 2 vueltas` : 'Salas de 2 a 6 pilotos';
+  const btn = $('onReady');
+  if (msg || !room || !room.players) {
+    const d = document.createElement('div'); d.className = 'empty'; d.textContent = msg || 'Buscando sala…'; box.append(d);
+    btn.classList.add('hide'); $('onInfo').textContent = ''; return;
+  }
+  const ps = room.players;
+  for (let i = 0; i < ON_MAX; i++) {
+    const q = ps[i], c = document.createElement('div'); c.className = 'duelc onSlot' + (q ? '' : ' empty') + (q && q.id === store.id ? ' me' : '');
+    if (q) {
+      const im = document.createElement('img'); im.className = 'av'; im.src = avatarURL(q.id === store.id ? store.avatar : q.avatar | 0); im.alt = ''; c.append(im);
+      const t = document.createElement('div'); t.className = 'vipt'; t.innerHTML = `<b></b><br><span class="muted"></span>`;
+      t.querySelector('b').textContent = q.name + (q.id === store.id ? ' (tú)' : ''); t.querySelector('span').textContent = (VEH[q.car] || VEH[0]).name; c.append(t);
+      const st = document.createElement('span'); st.className = 'onSt' + (q.ready ? ' ok' : ''); st.textContent = q.ready ? '✓ LISTO' : 'esperando'; c.append(st);
+    } else { const t = document.createElement('div'); t.className = 'muted'; t.textContent = 'Sitio libre'; c.append(t); }
+    box.append(c);
+  }
+  const pr = document.createElement('div'); pr.className = 'muted onPrize';
+  pr.innerHTML = `Premios: 1.º ${rewardText(ON_PRIZE[0])} · 2.º ${rewardText(ON_PRIZE[1])} · 3.º ${rewardText(ON_PRIZE[2])}<br>El último no cobra premio de puesto · ${ON_PRIZE_DAY} carreras con premio al día`;
+  box.append(pr);
+  const mine = ps.find((q) => q.id === store.id);
+  btn.classList.remove('hide');
+  btn.disabled = room.status !== 'wait';
+  btn.textContent = room.status !== 'wait' ? '¡A CORRER!' : mine && mine.ready ? 'NO ESTOY LISTO' : 'ESTOY LISTO';
+  btn.className = mine && mine.ready && room.status === 'wait' ? 'bbtn' : 'gbtn';
+  renderOnClock();
+}
+// en carrera: mandar mi posición (unas 6 veces por segundo) y calcular el puesto en directo
+function onSend(now) {
+  if (!onChan || !room || TR.kind !== 'online') return;
+  if (now - onSendT < 160) return;
+  onSendT = now;
+  onChan.send('pos', { id: store.id, s: Math.round(car.s * 10) / 10, d: Math.round(car.d * 10) / 10, v: Math.round(car.v), fin: state === 'done' });
+}
+function onLivePlace() {
+  if (!room || !room.players) return null;
+  const goal = T.L * laps(); let ahead = 0, n = 1;
+  for (const q of room.players) {
+    if (q.id === store.id || q.left) continue;
+    n++;
+    const o = onRemote.get(q.id);
+    if (q.fin != null || (o && (o.fin || o.s >= goal)) || (o && o.s > car.s)) ahead++;
+  }
+  return { place: ahead + 1, n };
+}
+// coches de los demás para render(): se dibujan donde iban, adelantando un poco con su velocidad
+function onEnts(ents, dt) {
+  const now = performance.now(), goal = T.L * laps();
+  for (const [id, o] of onRemote) {
+    const q = room && room.players && room.players.find((x) => x.id === id);
+    if (!q || q.left) continue;
+    const ext = Math.min(0.5, (now - o.at) / 1000);
+    const ts = Math.min(goal, o.s + (o.fin ? 0 : o.v * ext));
+    const k = 1 - Math.exp(-dt * 10);
+    o.ds += Math.abs(ts - o.ds) > 150 ? ts - o.ds : (ts - o.ds) * k; o.dd += (o.d - o.dd) * k;
+    ents.push({ key: 'on' + id, veh: VEH[q.car] || VEH[0], p: pose(o.ds, o.dd, 0, o.v, 0, 0), v: o.v, drift: 0, on: true, br: onBridge(T, o.ds), alpha: 0.55, label: q.name, ghost: true });
+  }
+}
+// fin de carrera online: los premios de siempre al momento; el del puesto cuando acaba la sala
+async function finishOnline() {
+  state = 'done';
+  const time = finishTime, ms = Math.round(time * 1000);
+  const lvBefore = levelInfo(store.xp).lv;
+  const coins = AUTO ? 0 : 5, xp = AUTO ? 0 : 25;   // el piloto automático (solo en local) no cobra nada
+  if (!AUTO) { store.xp += xp; addCoins(coins); addPink(RACE_PINK); save(); }
+  if (!clip('win')) chime();
+  const lines = [];
+  if (!AUTO) for (const [e, n] of [['race', 1], ['laps', laps()], ['online', 1], ...(car.crashes ? [] : [['clean', 1]])]) applyMissions(meta.missionEvent(store, day, e, n), lines);
+  const st = !AUTO && meta.touchStreak(store, day);
+  if (st) { grant(st.reward); lines.push(`🔥 Racha: día ${st.n}${st.k === 7 ? ' · ¡semana completa, premio doble!' : ''} · ${rewardText(st.reward)}${st.lost ? `<br><span class="muted">Se perdió la racha anterior de ${st.lost} días</span>` : ''}`); }
+  if (!AUTO) passLines(false, !car.crashes, lines);
+  $('rExtra').innerHTML = lines.map((l) => `<div>${l}</div>`).join('');
+  $('rHead').textContent = '🌐 CARRERA ONLINE';
+  $('rMedalBox').classList.add('hide');
+  $('bAgain').classList.remove('hide'); $('bAgain').textContent = 'OTRA CARRERA'; $('bCont').textContent = 'SALIR';
+  $('rTime').textContent = fmt(time);
+  const sp = $('rSplits'); sp.textContent = '';
+  lapTimes.forEach((l, i) => { const s = document.createElement('span'); s.textContent = `V${i + 1} ${fmt(l)}`; sp.append(s); });
+  if (car.crashes) { const s = document.createElement('span'); s.textContent = `${car.crashes} salida${car.crashes > 1 ? 's' : ''}`; sp.append(s); }
+  $('rCoins').textContent = '+' + coins; $('rPink').textContent = '+' + (AUTO ? 0 : RACE_PINK); $('rXp').textContent = `+${xp} XP`;
+  const li = levelInfo(store.xp);
+  $('rLevel').textContent = li.lv > lvBefore ? `¡SUBES A NIVEL ${li.lv}!` : `Nivel ${li.lv} · ${li.rest} / ${li.need} XP`;
+  $('rBar').style.width = '0';
+  requestAnimationFrame(() => requestAnimationFrame(() => { $('rBar').style.width = (100 * li.rest / li.need).toFixed(1) + '%'; }));
+  if (room) room.myMs = ms;
+  renderOnResults();
+  showOnly('pRes');
+  if (store.fxOn && !AUTO) finishFx(store.fxOn);
+  offerChest();
+  if (onChan) onSend(1e12);
+  if (!room) { $('rTag').textContent = 'La sala ya no existe: el puesto no cuenta'; return; }
+  const id = room.id;
+  try {
+    const r = await net.roomFinish(me(), id, ms, car.crashes | 0);
+    if (!room || room.id !== id) return;
+    if (r && r.ok) roomApply(r, 0);
+    else { room.status = 'done'; room.void = true; if (store.onLive && store.onLive.id === id) { store.onLive = null; save(); } renderOnResults(); }
+  } catch { toast('Sin conexión: se intentará de nuevo'); }
+}
+function onStandings(ps) {
+  const fin = ps.filter((q) => q.fin != null).sort((a, b) => a.fin - b.fin);
+  const run = ps.filter((q) => q.fin == null && !q.left), out = ps.filter((q) => q.fin == null && q.left);
+  return { fin, run, out };
+}
+function renderOnResults() {
+  if (!room || !room.players || TR.kind !== 'online' || state !== 'done') return;
+  const { fin, run, out } = onStandings(room.players), n = room.players.length;
+  const tag = $('rTag'), my = fin.findIndex((q) => q.id === store.id);
+  if (room.void) { tag.textContent = 'Llegaste tarde (estuviste fuera de la carrera): el puesto no cuenta'; tag.className = 'tag'; }
+  else if (my >= 0) { tag.textContent = room.status === 'done' ? `${my === 0 ? '🥇' : my === 1 ? '🥈' : my === 2 ? '🥉' : ''} ${ordinal(my + 1)} de ${n}` : `Vas ${ordinal(my + 1)} de ${n} · esperando a los demás…`; tag.className = my === 0 ? 'tag ok' : 'tag'; }
+  else { tag.textContent = 'Esperando a los demás…'; tag.className = 'tag'; }
+  const rows = [...fin.map((q, i) => [ordinal(i + 1), q, fmt(q.fin / 1000)]), ...run.map((q) => ['…', q, 'en carrera']), ...out.map((q) => ['—', q, 'abandonó'])];
+  const pl = $('rPlace'); pl.textContent = '';
+  const list = document.createElement('div'); list.className = 'onRes';
+  for (const [pos, q, t] of rows) {
+    const r = document.createElement('div'); r.className = q.id === store.id ? 'me' : '';
+    const a = document.createElement('b'); a.textContent = pos;
+    const nm = document.createElement('span'); nm.textContent = q.name;
+    const tt = document.createElement('i'); tt.textContent = t;
+    r.append(a, nm, tt); list.append(r);
+  }
+  pl.append(list);
+}
+// la sala ha terminado (la estoy mirando en primer plano)
+function onDone() {
+  const r = room; if (!r) return;
+  onPay(r, !(state === 'done' && TR.kind === 'online'));
+  clearTimeout(onPoll); if (onChan) { onChan.close(); onChan = null; }
+  if (state === 'done' && TR.kind === 'online') renderOnResults(); else leaveOnline(false);
+}
+// premio por puesto, una sola vez por sala (store.onLive marca la sala pendiente); bg = fuera de la pantalla de resultados
+function onPay(r, bg) {
+  if (!store.onLive || store.onLive.id !== r.id || r.void) return;
+  store.onLive = null;
+  const { fin } = onStandings(r.players), n = r.players.length, my = fin.findIndex((q) => q.id === store.id);
+  if (my < 0 || AUTO) { save(); return; }
+  if (!store.onDay || store.onDay.day !== day) store.onDay = { day, n: 0 };
+  const last = my === n - 1, pz = !last && ON_PRIZE[my] && store.onDay.n < ON_PRIZE_DAY ? ON_PRIZE[my] : null;
+  const lines = [];
+  if (pz) { store.onDay.n++; grant(my === 0 ? { ...pz, pts: PASS_WIN } : pz); lines.push(`${['🥇', '🥈', '🥉'][my]} Premio por quedar ${ordinal(my + 1)}: ${rewardText(pz)}${my === 0 ? ` · +${PASS_WIN} puntos de pase` : ''}`); }
+  else if (!last && ON_PRIZE[my]) lines.push(`Ya has cobrado hoy ${ON_PRIZE_DAY} premios de carrera online`);
+  if (my === 0) applyMissions(meta.missionEvent(store, day, 'onlinewin', 1), lines);
+  store.onS = store.onS || { r: 0, w: 0 }; store.onS.r++; if (my === 0) store.onS.w++;
+  save();
+  if (my === 0) chime();
+  if (!bg) $('rExtra').insertAdjacentHTML('afterbegin', lines.map((l) => `<div>${l}</div>`).join(''));
+  else message(my === 0 ? '🥇' : '🌐', `CARRERA ONLINE · ${ordinal(my + 1)} DE ${n}`, lines.join('<br>') || 'La carrera ha terminado.');
+}
+// al abrir el juego: una sala que quedó a medias (se cerró la app en la pantalla de resultados)
+async function onRecover() {
+  const l = store.onLive; if (!l || !net.online || room) return;
+  try {
+    const r = await net.roomState(me(), l.id);
+    if (!r || !r.ok || !r.me) { store.onLive = null; save(); return; }
+    const mine = r.players.find((q) => q.id === store.id);
+    if (!mine || mine.fin == null) { store.onLive = null; save(); if (r.status !== 'done') net.roomLeave(me(), l.id).catch(() => {}); return; }
+    if (r.status === 'done') onPay({ id: l.id, players: r.players || [] }, true); else bgWatch(l.id);
+  } catch {}
+}
+
 // ---------- arranque ----------
 layout();
 { const p = worldAt(T, 0, 0); cam.x = p.x; cam.y = p.y; }
 openHome();
-syncCloud().then(flushPending).then(checkPin).then(settleAll).then(duelRecover).then(loadDuels);
+syncCloud().then(flushPending).then(checkPin).then(settleAll).then(duelRecover).then(onRecover).then(loadDuels);
 requestAnimationFrame(frame);

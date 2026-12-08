@@ -14,7 +14,7 @@ const addDays = (key, n) => new Date(Date.UTC(+key.slice(0, 4), +key.slice(5, 7)
 // Cada día, 3 misiones (las mismas para todos, elegidas por la fecha). Eventos que las avanzan:
 // race (carrera terminada), clean (sin salidas), medal (nivel 1–3), beat (récord propio batido),
 // ghost (le ganas al rival de arriba), laps (vueltas), spend (oro gastado), gift (regalo abierto), spin (ruleta).
-// Desde MIS4 hay 4 misiones al día (antes 3): 3 generales y 1 de Supervivencia o del Reto del día.
+// Desde MIS4 hay 4 misiones al día (antes 3): 3 generales y 1 de Supervivencia o de la carrera online.
 // Las de antes de esa fecha no cambian (cada día se eligen solo entre las que ya existían ese día).
 export const MIS4 = '2026-12-09';
 export const misCount = (day) => (day >= MIS4 ? 4 : 3);
@@ -40,16 +40,20 @@ export const MISSIONS = [
   { id: 'sv8', name: 'Llega a 8 km en Supervivencia', ev: 'svkm', goal: 8, max: true, gold: 120, pink: 40, mode: true, from: MIS4 },
   { id: 'svchest', name: 'Abre un cofre de Supervivencia', ev: 'svchest', goal: 1, gold: 80, pink: 30, mode: true, from: MIS4 },
   { id: 'svtot', name: 'Recorre 15 km en Supervivencia (sumando partidas)', ev: 'svdist', goal: 15, gold: 90, pink: 30, mode: true, from: MIS4 },
-  { id: 'reto', name: 'Termina el Reto del día', ev: 'reto', goal: 1, gold: 60, pink: 20, mode: true, from: MIS4 },
-  { id: 'reto3', name: 'Termina el Reto del día 3 veces', ev: 'reto', goal: 3, gold: 100, pink: 30, mode: true, from: MIS4 },
-  { id: 'retogoal', name: 'Baja del objetivo del Reto del día', ev: 'retogoal', goal: 1, gold: 120, pink: 40, mode: true, from: MIS4 },
+  // las del Reto del día (off: retiradas antes de que saliera ningún día con ellas; se quedan solo para leer copias viejas)
+  { id: 'reto', name: 'Termina el Reto del día', ev: 'reto', goal: 1, gold: 60, pink: 20, mode: true, from: MIS4, off: true },
+  { id: 'reto3', name: 'Termina el Reto del día 3 veces', ev: 'reto', goal: 3, gold: 100, pink: 30, mode: true, from: MIS4, off: true },
+  { id: 'retogoal', name: 'Baja del objetivo del Reto del día', ev: 'retogoal', goal: 1, gold: 120, pink: 40, mode: true, from: MIS4, off: true },
+  // carrera online (2026-12-08, sustituye al Reto del día)
+  { id: 'online', name: 'Termina una carrera online', ev: 'online', goal: 1, gold: 80, pink: 30, mode: true, from: MIS4 },
+  { id: 'onlinewin', name: 'Gana una carrera online', ev: 'onlinewin', goal: 1, gold: 150, pink: 50, mode: true, from: MIS4 },
 ];
 export const MIS_ALL = { gems: 1, pink: 40 };   // premio por completar todas las del día
 const MIS_PTS = 10, MIS_ALL_PTS = 20;          // puntos de pase
 
 export function missionsFor(store, day) {
   if (!store.mis || store.mis.day !== day) {
-    const r = rng('mis:' + day), all = MISSIONS.filter((q) => !q.from || day >= q.from), m = [];
+    const r = rng('mis:' + day), all = MISSIONS.filter((q) => !q.off && (!q.from || day >= q.from)), m = [];
     const four = misCount(day) === 4, pool = all.filter((q) => !four || !q.mode);
     // distintas, sin dos del mismo evento (p. ej. races3 y races5 juntas)
     while (m.length < 3 && pool.length) {

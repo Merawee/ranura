@@ -453,6 +453,24 @@ input[type=text],input.pin{border-color:#9b4dff;box-shadow:0 0 10px rgba(181,107
 .vipbal{margin:6px 0 2px;font-size:17px}
 .bbtn.poor{opacity:.55}
 #pTitle:not(:empty),#rvTitle:not(:empty){font-weight:700;background:linear-gradient(90deg,#ffe8a3,#7df9ff,#e0aaff,#ffe8a3);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:prism 4s linear infinite}
+/* carrera online (2026-12-08) */
+#pOnline .phead h2{font-size:clamp(20px,6.4vw,28px)}
+#pOnline .onSlot{min-height:56px}
+#pOnline .onSlot.empty{justify-content:center;opacity:.55;border:1.5px dashed rgba(201,162,255,.45)}
+#pOnline .onSlot.me{box-shadow:inset 0 0 0 2px var(--neo,#ff4fd8)}
+#pOnline .onSlot .vipt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#pOnline .onSt{font-size:13px;padding:4px 9px 2px;border-radius:10px;background:rgba(255,255,255,.1);color:#cfc3ff;white-space:nowrap}
+#pOnline .onSt.ok{background:#2fbf71;color:#fff}
+#pOnline .onPrize{font-size:12px;text-align:center;margin:10px 4px 4px;line-height:1.5}
+#onFoot{padding:8px 0 0;text-align:center}
+#onInfo{font-size:14px;min-height:20px;margin-bottom:8px}
+#onInfo .onGo{font-size:26px;color:#fff;text-shadow:0 0 12px var(--neo,#ff4fd8)}
+#onReady{width:100%;font-size:22px;padding:12px 0 9px}
+#mOnline .onN{display:inline-block;min-width:16px;padding:1px 4px 0;margin-left:3px;border-radius:9px;background:#2fbf71;color:#fff;font-size:11px}
+.onRes{margin:8px auto 0;max-width:320px;text-align:left}
+.onRes div{display:flex;gap:8px;align-items:baseline;padding:3px 10px;border-radius:10px;font-size:15px}
+.onRes div.me{background:rgba(255,79,216,.22)}
+.onRes b{width:34px}.onRes span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.onRes i{font-style:normal;opacity:.85}
 </style>
 </head>
 <body>
@@ -465,7 +483,7 @@ input[type=text],input.pin{border-color:#9b4dff;box-shadow:0 0 10px rgba(181,107
     <div class="wallet"><div class="coins sh"><span class="coin"></span><span id="coins">0</span></div><div class="coins sh"><span class="pcoin"></span><span id="pinks">0</span></div><div class="coins sh"><span class="gcoin"></span><span id="gems">0</span></div></div>
   </div>
   <div id="modes"><button class="chip sel" id="mDay">📅 DÍA</button><button class="chip" id="mGp">🏁 GRAN PREMIO<span class="dot hide" id="gpDot"></span></button><button class="chip" id="mDuel">⚔️ DUELOS</button></div>
-  <div id="modes2"><button class="chip" id="mSurv">♾️ SUPERVIVENCIA</button><button class="chip" id="mBrake">🎯 RETO DEL DÍA</button><button class="chip" id="mStory">📖 HISTORIA</button></div>
+  <div id="modes2"><button class="chip" id="mSurv">♾️ SUPERVIVENCIA</button><button class="chip" id="mOnline">🌐 ONLINE</button><button class="chip" id="mStory">📖 HISTORIA</button></div>
   <div id="mid">
     <div id="bubbles"></div>
     <div id="side">
@@ -594,6 +612,13 @@ input[type=text],input.pin{border-color:#9b4dff;box-shadow:0 0 10px rgba(181,107
   <div class="pbody" id="duelBody"></div>
 </div>
 
+<!-- carrera online en salas (2026-12-08) -->
+<div class="panel hide" id="pOnline">
+  <div class="phead"><button class="ibtn" id="bOnBack">←</button><h2 class="sh">CARRERA ONLINE<div class="sub" id="onName"></div></h2><div class="wallet"><div class="coins sh"><span class="coin"></span><span id="oCoins">0</span></div></div></div>
+  <div class="pbody" id="onBody"></div>
+  <div id="onFoot"><div id="onInfo" class="muted"></div><button class="gbtn hide" id="onReady">ESTOY LISTO</button></div>
+</div>
+
 <!-- tabla completa -->
 <!-- modo historia (2026-12-05) -->
 <div class="panel hide" id="pStory">
@@ -681,6 +706,6 @@ input[type=text],input.pin{border-color:#9b4dff;box-shadow:0 0 10px rgba(181,107
 </div>
 
 <div id="toast"></div>
-<script type="module" src="js/main.js?v=20261208a"></script>
+<script type="module" src="js/main.js?v=20261208b"></script>
 </body>
 </html>

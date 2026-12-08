@@ -69,6 +69,13 @@ export async function weekDiv(start, div) {
   try { return await rpc('week_top_div', { p_start: start, p_div: div }); }
   catch (e) { if (/week_top_div|404|PGRST202/.test(String(e.message))) return div === 'bronce' ? week(start) : []; throw e; }
 }
+// Carrera online en salas públicas (2026-12-08): ver supabase/2026-12-08-online.sql
+export const roomJoin = (me, car, avatar) => rpc('room_join', { p_id: me.id, p_secret: me.secret, p_car: car | 0, p_avatar: avatar | 0 });
+export const roomReady = (me, room, ready) => rpc('room_ready', { p_id: me.id, p_secret: me.secret, p_room: room, p_ready: !!ready });
+export const roomState = (me, room) => rpc('room_state', { p_id: me.id, p_secret: me.secret, p_room: room });
+export const roomLeave = (me, room, keepalive = false) => rpc('room_leave', { p_id: me.id, p_secret: me.secret, p_room: room }, keepalive);
+export const roomFinish = (me, room, ms, crashes) => rpc('room_finish', { p_id: me.id, p_secret: me.secret, p_room: room, p_ms: ms | 0, p_crashes: crashes | 0 });
+export const roomCount = () => rpc('room_count', {});
 // Duelos 1 contra 1 (2026-12-05)
 export const duelOpen = (me, bet, target) => rpc('duel_open', { p_id: me.id, p_secret: me.secret, p_bet: bet | 0, p_target: target || null });
 export const duelPost = (me, id, ms, ghost, car, avatar) => rpc('duel_post', { p_id: me.id, p_secret: me.secret, p_duel: id, p_time: ms, p_ghost: ghost, p_car: car | 0, p_avatar: avatar | 0 });
