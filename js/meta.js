@@ -14,6 +14,10 @@ const addDays = (key, n) => new Date(Date.UTC(+key.slice(0, 4), +key.slice(5, 7)
 // Cada día, 3 misiones (las mismas para todos, elegidas por la fecha). Eventos que las avanzan:
 // race (carrera terminada), clean (sin salidas), medal (nivel 1–3), beat (récord propio batido),
 // ghost (le ganas al rival de arriba), laps (vueltas), spend (oro gastado), gift (regalo abierto), spin (ruleta).
+// Desde MIS4 hay 4 misiones al día (antes 3): 3 generales y 1 de Supervivencia o del Reto del día.
+// Las de antes de esa fecha no cambian (cada día se eligen solo entre las que ya existían ese día).
+export const MIS4 = '2026-12-09';
+export const misCount = (day) => (day >= MIS4 ? 4 : 3);
 export const MISSIONS = [
   { id: 'races3', name: 'Termina 3 carreras', ev: 'race', goal: 3, gold: 60 },
   { id: 'races5', name: 'Termina 5 carreras', ev: 'race', goal: 5, gold: 100 },
@@ -28,19 +32,32 @@ export const MISSIONS = [
   { id: 'spend300', name: 'Gasta 300 monedas en la tienda', ev: 'spend', goal: 300, pink: 30 },
   { id: 'gift', name: 'Abre un regalo', ev: 'gift', goal: 1, gold: 30 },
   { id: 'spin', name: 'Prueba una ruleta', ev: 'spin', goal: 1, pink: 30 },
+  // 2026-12-08 (a petición del usuario: más misiones): generales nuevas y de los modos (mode: true)
+  { id: 'races8', name: 'Termina 8 carreras', ev: 'race', goal: 8, gold: 150, pink: 20, from: MIS4 },
+  { id: 'laps20', name: 'Corre 20 vueltas', ev: 'laps', goal: 20, gold: 80, pink: 30, from: MIS4 },
+  { id: 'story2', name: 'Supera 2 niveles de Historia', ev: 'story', goal: 2, gold: 70, pink: 20, from: MIS4 },
+  { id: 'sv3', name: 'Llega a 3 km en Supervivencia', ev: 'svkm', goal: 3, max: true, gold: 70, pink: 20, mode: true, from: MIS4 },
+  { id: 'sv8', name: 'Llega a 8 km en Supervivencia', ev: 'svkm', goal: 8, max: true, gold: 120, pink: 40, mode: true, from: MIS4 },
+  { id: 'svchest', name: 'Abre un cofre de Supervivencia', ev: 'svchest', goal: 1, gold: 80, pink: 30, mode: true, from: MIS4 },
+  { id: 'svtot', name: 'Recorre 15 km en Supervivencia (sumando partidas)', ev: 'svdist', goal: 15, gold: 90, pink: 30, mode: true, from: MIS4 },
+  { id: 'reto', name: 'Termina el Reto del día', ev: 'reto', goal: 1, gold: 60, pink: 20, mode: true, from: MIS4 },
+  { id: 'reto3', name: 'Termina el Reto del día 3 veces', ev: 'reto', goal: 3, gold: 100, pink: 30, mode: true, from: MIS4 },
+  { id: 'retogoal', name: 'Baja del objetivo del Reto del día', ev: 'retogoal', goal: 1, gold: 120, pink: 40, mode: true, from: MIS4 },
 ];
-export const MIS_ALL = { gems: 1, pink: 40 };   // premio por completar las 3
+export const MIS_ALL = { gems: 1, pink: 40 };   // premio por completar todas las del día
 const MIS_PTS = 10, MIS_ALL_PTS = 20;          // puntos de pase
 
 export function missionsFor(store, day) {
   if (!store.mis || store.mis.day !== day) {
-    const r = rng('mis:' + day), pool = [...MISSIONS], m = [];
-    // 3 distintas, sin dos del mismo evento (p. ej. races3 y races5 juntas)
+    const r = rng('mis:' + day), all = MISSIONS.filter((q) => !q.from || day >= q.from), m = [];
+    const four = misCount(day) === 4, pool = all.filter((q) => !four || !q.mode);
+    // distintas, sin dos del mismo evento (p. ej. races3 y races5 juntas)
     while (m.length < 3 && pool.length) {
       const i = Math.floor(r() * pool.length), d = pool.splice(i, 1)[0];
       if (m.some((x) => MISSIONS.find((q) => q.id === x.id).ev === d.ev)) continue;
       m.push({ id: d.id, n: 0, done: false });
     }
+    if (four) { const mp = all.filter((q) => q.mode); m.push({ id: mp[Math.floor(r() * mp.length)].id, n: 0, done: false }); }
     store.mis = { day, m, all: false };
   }
   return store.mis.m.map((x) => ({ ...MISSIONS.find((q) => q.id === x.id), ...x }));
@@ -54,7 +71,7 @@ export function missionEvent(store, day, ev, n = 1) {
     const hit = m.ev === ev || (m.ev === 'medal2' && ev === 'medal' && n >= 2) || (m.ev === 'medal3' && ev === 'medal' && n >= 3);
     if (!hit) continue;
     const st = store.mis.m.find((x) => x.id === m.id);
-    st.n = Math.min(m.goal, st.n + (m.ev.startsWith('medal') ? 1 : n));
+    st.n = Math.min(m.goal, m.max ? Math.max(st.n, n) : st.n + (m.ev.startsWith('medal') ? 1 : n));
     if (st.n >= m.goal) { st.done = true; done.push(m); gold += m.gold || 0; pink += m.pink || 0; pts += MIS_PTS; }
   }
   let all = false;

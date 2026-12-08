@@ -1,11 +1,12 @@
 import { buildTrack, buildSurvival, worldAt, onBridge, W } from './track.js?v=20261206j';
-import { STEP, LAPS, P as PHYS, newCar, step, makeBot, simulateBot, brakeBudget } from './physics.js?v=20261206j';
+import { STEP, LAPS, P as PHYS, newCar, step, makeBot, simulateBot, brakeBudget } from './physics.js?v=20261208a';
+import * as reto from './reto.js?v=20261208a';
 import * as story from './story.js?v=20261206j';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js?v=20261206j';
 import { VEH, CATS, FREE, LEGS, RARITY, RAR_ORDER, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, CUST_COLORS, CUST_EXTRAS, CUST_TIRES, CUST_GLASS, CUST_TRAILS, customVeh, wheeled, PAINTS, PAINT_MAP, DIAS } from './vehicles.js?v=20261207a';
 import * as net from './net.js?v=20261206d';
 import { TRAILS, TR_MAP, TR_CATS, LEGACY_TR, trailSim, trailDraw } from './trails.js?v=20261207a';
-import * as meta from './meta.js?v=20261207a';
+import * as meta from './meta.js?v=20261208a';
 import { ROBOTS } from './robots.js?v=20261203q';
 import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks, gpSat, nextGpSat, gpId, gpClosed, gpMap, GP_FIRST } from './maps.js?v=20261205a';
 
@@ -41,6 +42,8 @@ function fixStore() {
   store.div ||= 'bronce'; store.divs ||= {}; store.divs[weekStart(today())] ||= store.div;
   store.duelS ||= { w: 0, l: 0, d: 0 };   // duelos ganados, perdidos y empatados
   store.story ||= { s: {}, t: {} };        // modo historia: estrellas (s) y mejor tiempo en ms (t) de cada nivel
+  // premios de hoy de Supervivencia y del Reto del día (2026-12-08): cofres abiertos, reto terminado y objetivo
+  if (!store.modes || store.modes.day !== today()) store.modes = { day: today(), chests: 0, done: false, goal: false };
   if (!store.owned.includes(store.veh)) store.veh = store.owned[0] ?? 0;
   // historial: cada entrada lleva su día. m1 es el 3 de diciembre; los mapas fijos m2–m6
   // de la versión anterior se quedan guardados pero ya no cuentan para copas.
@@ -71,7 +74,7 @@ const me = () => ({ id: store.id, secret: store.secret });
 // Se entra con solo el nombre (decisión del usuario). El progreso viaja en saves.data con un
 // número de revisión: si otro dispositivo guardó antes, se mezclan las dos copias.
 const SYNC = ['name', 'avatar', 'veh', 'owned', 'coins', 'xp', 'races', 'pb', 'hist', 'meds', 'cups', 'giftAt', 'giftV', 'weeks', 'weekWins', 'cust', 'fav', 'tries', 'pink', 'trOwned', 'at',
-  'gems', 'streak', 'mis', 'chestLv', 'offers', 'pass', 'paints', 'titles', 'title', 'fx', 'fxOn', 'div', 'divs', 'duelS', 'story'];
+  'gems', 'streak', 'mis', 'chestLv', 'offers', 'pass', 'paints', 'titles', 'title', 'fx', 'fxOn', 'div', 'divs', 'duelS', 'story', 'modes'];
 function snapshot() {
   const d = {};
   for (const k of SYNC) if (store[k] !== undefined) d[k] = store[k];
@@ -120,6 +123,9 @@ function mergeSave(a, b) {
     m.hist[k] = { ...q, ...h, medal: Math.max(h.medal || 0, q.medal || 0), ms: Math.min(h.ms ?? 1e9, q.ms ?? 1e9), final: !!(h.final || q.final), rank: f.rank, total: f.total };
   }
   m.weeks = { ...(b.weeks || {}), ...(a.weeks || {}) };
+  // premios de los modos de hoy: el día más reciente y, si es el mismo, lo ya cobrado en cualquiera de las dos
+  { const x = a.modes, y = b.modes; m.modes = !x ? y : !y ? x : x.day !== y.day ? (x.day > y.day ? x : y)
+    : { day: x.day, chests: Math.max(x.chests | 0, y.chests | 0), done: !!(x.done || y.done), goal: !!(x.goal || y.goal) }; }
   // historia: lo mejor de cada nivel (más estrellas, menor tiempo)
   { const x = a.story || { s: {}, t: {} }, y = b.story || { s: {}, t: {} }; m.story = { s: { ...y.s }, t: { ...y.t } };
     for (const [k, v] of Object.entries(x.s || {})) m.story.s[k] = Math.max(v | 0, m.story.s[k] | 0);
@@ -191,6 +197,7 @@ function shapeOf(m) {
     const t = m.surv ? buildSurvival(m.seed) : buildTrack(m.seed, m.mode, m.from, m.shape); t.free = true;
     if (m.laps) t.laps = m.laps;
     if (m.surv) t.vmaxAt = survVmax;
+    if (m.ph) t.ph = Object.fromEntries(Object.entries(PHYS).map(([k, v]) => [k, v * (m.ph[k] || 1)]));   // Reto del día
     shapes[m.id] = { t, w: buildWorld(t) };
   }
   return shapes[m.id];
@@ -204,8 +211,10 @@ function trOf(m, kind) {
     const tr = tracks[m.id] = { id: m.id, day: m.day, kind, m, t, w, bot, ground: new Ground(t, w), th3: bot.time * 1.05, th2: bot.time * 1.17 };
     // Freno prohibido (y niveles de historia con frenos contados): cupo de frenadas; las estrellas se miden con ese estilo
     let ref = bot.time;
-    if (kind === 'brake' || m.brake) { const bb = brakeBudget(t); tr.brakes = bb.budget; ref = Math.max(ref, bb.time); }
-    if (kind === 'story') { tr.level = m.level; tr.night = !!m.night; tr.clean = !!m.clean; tr.th2 = ref * m.f2; tr.th3 = ref * m.f3; }
+    if (m.brake) { const bb = brakeBudget(t); tr.brakes = bb.budget; ref = Math.max(ref, bb.time); }
+    if (kind === 'story') { tr.level = m.level; tr.th2 = ref * m.f2; tr.th3 = ref * m.f3; }
+    if (kind === 'story' || kind === 'chal') { tr.night = !!m.night; tr.clean = !!m.clean; }
+    if (kind === 'chal') { tr.reto = m.reto; tr.goal = ref * reto.GOAL_F; }   // objetivo del Reto del día
   }
   return tracks[m.id];
 }
@@ -215,7 +224,8 @@ const getDuelTR = (seed) => trOf({ id: 'duel:' + seed, day: today(), seed, mode:
 // Modos de 2026-12-05: Supervivencia (pista sin fin del día), Freno prohibido (mapa propio del día) e Historia (niveles fijos)
 const ymd = (d) => d.replace(/-/g, '');
 const getSurv = (d) => trOf({ id: 'sv' + ymd(d), day: d, seed: 'surv-' + d, surv: true }, 'surv');
-const getBrake = (d) => trOf({ id: 'fp' + ymd(d), day: d, seed: 'freno-' + d, mode: 'pro', from: 0 }, 'brake');
+// Reto del día (2026-12-08, sustituye a Freno prohibido; misma tabla online 'fp' + AAAAMMDD)
+const getReto = (d) => { const r = reto.retoFor(d); return trOf({ id: 'fp' + ymd(d), day: d, seed: r.seed, mode: 'pro', from: r.from, laps: r.laps, brake: r.brake, night: r.night, clean: r.clean, ph: r.ph, reto: r }, 'chal'); };
 const getStory = (n) => {
   // solo se guarda en memoria el nivel que se mira (y el que está en pista)
   for (const id of Object.keys(tracks)) if (/^st\d+$/.test(id) && id !== 'st' + n && id !== TR.id) { delete tracks[id]; delete shapes[id]; }
@@ -223,10 +233,10 @@ const getStory = (n) => {
 let day = today();
 let TR = getT(day), T = TR.t;
 const laps = () => T.laps || LAPS;   // vueltas del circuito en pista (los del día: 2, GP: 5, duelo: 2)
-let mode = 'day';                    // qué se ve en el inicio: 'day' | 'gp' | 'surv' | 'brake' (duelos e historia van por su panel)
+let mode = 'day';                    // qué se ve en el inicio: 'day' | 'gp' | 'surv' | 'chal' (duelos e historia van por su panel)
 // el circuito que corresponde a lo que se ve en el inicio
-const modeTR = () => (mode === 'gp' ? getGp(gpShown()) : mode === 'surv' ? getSurv(day) : mode === 'brake' ? getBrake(day) : getT(day));
-const MODE_NAME = { surv: 'Supervivencia', brake: 'Freno prohibido' };
+const modeTR = () => (mode === 'gp' ? getGp(gpShown()) : mode === 'surv' ? getSurv(day) : mode === 'chal' ? getReto(day) : getT(day));
+const MODE_NAME = { surv: 'Supervivencia', chal: 'el Reto del día' }, MODE_TITLE = { surv: 'Supervivencia', chal: 'Reto del día' };
 const gpActive = () => !!gpSat(day);                       // ¿hay Gran Premio en marcha (sábado o domingo)?
 const gpShown = () => gpSat(day) || nextGpSat(day);        // el GP que se enseña en la pestaña: el de este finde o el próximo
 const fmtDist = (u) => (u >= 10000 ? (u / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(u / 10) * 10 + ' m');
@@ -251,7 +261,7 @@ function useTR(tr) {
   if (TR !== tr) {
     TR.ground.cache.clear();
     if (TR.kind === 'duel' || TR.kind === 'story') { delete tracks[TR.id]; delete shapes[TR.id]; }          // cada duelo es único; los niveles se rehacen al instante
-    else if ((TR.kind === 'day' || TR.kind === 'surv' || TR.kind === 'brake') && TR.day !== day) { delete tracks[TR.id]; if (TR.kind !== 'day') delete shapes[TR.id]; }   // el día de ayer ya no hace falta
+    else if ((TR.kind === 'day' || TR.kind === 'surv' || TR.kind === 'chal') && TR.day !== day) { delete tracks[TR.id]; if (TR.kind !== 'day') delete shapes[TR.id]; }   // el día de ayer ya no hace falta
   }
   TR = tr; T = TR.t;
   TR.ground.setScale(S);
@@ -342,6 +352,9 @@ let watchG = null, watchT = 0;
 let brakesLeft = null, braking = false, lastTh = false;
 // Supervivencia / niveles sin salirse: la carrera acaba tras salirse (endAt = metros), y km anunciado
 let endAt = null, survKm = 0, storyFail = false;
+// Supervivencia (2026-12-08): lápidas de los demás (dónde acabaron hoy) y la siguiente por adelantar
+let tombs = [], tombNext = 0;
+const modesToday = () => { if (!store.modes || store.modes.day !== day) store.modes = { day, chests: 0, done: false, goal: false }; return store.modes; };
 const storyGhost = {};   // mejor fantasma de cada nivel de historia en esta sesión (no se guarda: ocuparía mucho)
 const pointers = new Set(); let keyDown = false;
 const AUTO = new URLSearchParams(location.search).has('auto'); let autoBot = null;   // depuración
@@ -370,10 +383,11 @@ function startRace() {
   $('hRestart').classList.toggle('hide', TR.kind === 'duel');   // en un duelo no se repite: una sola carrera
   $('hLap').textContent = TR.kind === 'surv' ? '0 m' : `VUELTA 1/${laps()}`; $('hTime').textContent = '00.00'; $('hDelta').textContent = '';
   $('hBrakes').classList.toggle('hide', brakesLeft == null); $('hBrakes').classList.remove('out');
-  if (TR.kind === 'surv') rival = null;
+  if (TR.kind === 'surv') { rival = null; loadBoard(TR.id); buildTombs(); }
   else if (TR.kind === 'story') { const g = storyGhost[TR.level]; rival = g ? { name: 'Tu mejor', time: g.ms, ghost: g.ghost, car: store.veh, avatar: store.avatar, me: true } : null; }
   const h = $('hint'); h.classList.toggle('hide', store.races > 3); h.style.opacity = 1;
   if (TR.kind !== 'surv' && TR.kind !== 'story' && (!rival || rival.auto)) { pickDefaultRival(); loadBoard(TR.id); }
+  if (TR.kind === 'chal') banner(reto.retoTitle(TR.reto), 1300);
   autoBot = AUTO ? makeBot(T, 0.985) : null;
   showRivalPill();
   const p = worldAt(T, 0, 0); cam.x = p.x; cam.y = p.y;
@@ -416,10 +430,26 @@ function tick() {
   if (ticks === 240) lights = 0;
   if (r === 'crash') {
     car.bridge = onBridge(T, car.s); noise(0.2, 0.08); voz(); buzz(60);
-    if (TR.kind === 'surv' || TR.clean) { endAt = car.s; storyFail = TR.kind === 'story'; banner(TR.kind === 'surv' ? '¡FIN!' : '¡FUERA! NIVEL FALLADO', 1400); }
+    if (TR.kind === 'surv' || TR.clean) { endAt = car.s; storyFail = TR.kind !== 'surv'; banner(TR.kind === 'surv' ? '¡FIN!' : TR.kind === 'chal' ? '¡FUERA! RETO FALLADO' : '¡FUERA! NIVEL FALLADO', 1400); }
     else banner('¡FUERA!', 800);
   }
-  if (TR.kind === 'surv') { const km = Math.floor(car.s / 1000); if (km > survKm) { survKm = km; banner(`${km} KM · ¡MÁS RÁPIDO!`, 1000); beep(990, 0.12, 0.1, 'triangle'); } }
+  if (TR.kind === 'surv' && endAt == null) {
+    const km = Math.floor(car.s / 1000);
+    if (km > survKm) {
+      survKm = km;
+      // cada 5 km, un cofre (se cobran al acabar; los de hoy ya abiertos no se repiten)
+      if (km % 5 === 0 && km / 5 <= reto.SV_CHEST_MAX) {
+        const c = reto.svChest(km / 5), got = km / 5 <= (modesToday().chests | 0);
+        banner(got ? `${km} KM · cofre de hoy ya abierto` : `🎁 ¡COFRE DE ${c.name}!`, 1500); if (!got) { chime(); buzz(30); }
+      } else { banner(`${km} KM · ¡MÁS RÁPIDO!`, 1000); beep(990, 0.12, 0.1, 'triangle'); }
+    }
+    // has adelantado la lápida de alguien
+    while (tombNext < tombs.length && car.s > tombs[tombNext].s) {
+      const tb = tombs[tombNext++];
+      if (tb.me) banner('⭐ ¡Superas tu récord de hoy!', 1100); else banner(`🪦 ¡Has superado a ${tb.name}!`, 1100);
+      beep(1180, 0.09, 0.1, 'triangle');
+    }
+  }
   const lap = Math.floor(car.s / T.L);
   if (lap > lapBefore) {
     const f = (lap * T.L - prevCar.s) / Math.max(1e-6, car.s - prevCar.s);
@@ -444,11 +474,12 @@ function addGems(n) { store.gems = Math.max(0, (store.gems | 0) + n); save(); wa
 const rewardText = (o) => [o.gold ? `+${o.gold} <span class="coin"></span>` : '', o.pink ? `+${o.pink} <span class="pcoin"></span>` : '', o.gems ? `+${o.gems} <span class="gcoin"></span>` : ''].filter(Boolean).join(' &nbsp;');
 // Puntos del pase por carrera (pedido del usuario 2026-12-04): solo +10 si ganas y +15 si terminas sin salirte nunca.
 const PASS_WIN = 10, PASS_CLEAN = 15;
-function passLines(won, clean, lines) {
-  const pts = (won ? PASS_WIN : 0) + (clean ? PASS_CLEAN : 0);
+// extra / why: puntos de más de Supervivencia y del Reto del día (2026-12-08), en la misma línea
+function passLines(won, clean, lines, extra = 0, why = []) {
+  const pts = (won ? PASS_WIN : 0) + (clean ? PASS_CLEAN : 0) + extra;
   if (!pts) return;
   grant({ pts });
-  lines.push(`🎫 Pase de temporada: +${pts} puntos (${[won && `${PASS_WIN} por ganar`, clean && `${PASS_CLEAN} por no salirte`].filter(Boolean).join(' + ')})`);
+  lines.push(`🎫 Pase de temporada: +${pts} puntos (${[won && `${PASS_WIN} por ganar`, clean && `${PASS_CLEAN} por no salirte`, ...why].filter(Boolean).join(' + ')})`);
 }
 // aplica un premio {gold, pink, gems, pts} (pts = puntos del pase de temporada)
 function grant(o) {
@@ -461,14 +492,14 @@ function applyMissions(r, lines) {
   if (!r.done.length && !r.all) return;
   grant(r);
   for (const m of r.done) { const t = `✅ Misión: ${m.name} · ${rewardText(m)}`; lines ? lines.push(t) : toast(t.replace(/<[^>]+>/g, (s) => (s.includes('pcoin') ? '🩷' : s.includes('gcoin') ? '💎' : '🪙'))); }
-  if (r.all) { const t = `🏅 ¡Las 3 misiones de hoy! ${rewardText(meta.MIS_ALL)}`; lines ? lines.push(t) : toast('🏅 ¡Las 3 misiones de hoy! +1 💎 +40 🩷'); }
+  if (r.all) { const t = `🏅 ¡Todas las misiones de hoy! ${rewardText(meta.MIS_ALL)}`; lines ? lines.push(t) : toast('🏅 ¡Todas las misiones de hoy! +1 💎 +40 🩷'); }
   if (!lines) chime();
 }
 const missionEv = (ev, n = 1) => applyMissions(meta.missionEvent(store, day, ev, n), null);
 
 // ---------- fin de carrera ----------
 async function finish() {
-  if (TR.kind === 'surv' || TR.kind === 'brake' || TR.kind === 'story') return finishMode();
+  if (TR.kind === 'surv' || TR.kind === 'chal' || TR.kind === 'story') return finishMode();
   $('bCont').textContent = 'CONTINUAR';
   state = 'done';
   ghostRec.push([Math.round(T.L * laps() * 10) / 10, Math.round(car.d)]);
@@ -544,29 +575,48 @@ async function finish() {
     loadBoard(TR.id);
   } catch { store.pending = true; save(); }
 }
-// Fin de carrera de los modos de 2026-12-05 (Supervivencia, Freno prohibido, Historia).
+// Fin de carrera de los modos (Supervivencia, Reto del día —antes Freno prohibido— e Historia).
 // Mismos premios básicos que una carrera normal; no dan medallas ni copas ni entran en el historial.
 async function finishMode() {
   state = 'done';
-  const k = TR.kind, surv = k === 'surv', brk = k === 'brake', sto = k === 'story';
+  const k = TR.kind, surv = k === 'surv', chal = k === 'chal', sto = k === 'story';
   const time = finishTime, ms = Math.round(time * 1000);
   const dist = surv ? Math.max(1, Math.min(200000, Math.floor(endAt ?? car.s))) : 0;
-  const failed = sto && storyFail;
+  const failed = (sto || chal) && storyFail;   // nivel o reto «sin salirse» en el que te saliste
   if (!surv) ghostRec.push([Math.round((failed ? car.s : T.L * laps()) * 10) / 10, Math.round(car.d)]);
   // salirse a propósito en segundos no da nada: el nivel fallado no paga y la supervivencia paga por km
   const pays = !AUTO && !failed && (!surv || dist >= 1000);
   let coins = pays && !surv ? 5 : 0, pink = pays ? RACE_PINK : 0, gems = 0, xp = pays ? 20 : 0;
-  let improved = false, old = null, stars = 0, prevStars = 0;
-  const lines = [];
+  let improved = false, old = null, stars = 0, prevStars = 0, passPts = 0, goalHit = false;
+  const lines = [], passWhy = [];
+  const md = modesToday(), prevChests = md.chests | 0;
   if (surv) {
     old = store.pb[TR.id] || null; improved = !AUTO && (!old || dist > old.ms);
     if (improved) store.pb[TR.id] = { ms: dist };
     // 2026-12-04, a petición del usuario: oro −60 % (antes 4 por km) y XP −50 % (antes 20 + 5 por km, máx. 60)
     if (!AUTO) { const km = Math.floor(dist / 1000); coins += Math.round(km * 4 * 0.4); xp = Math.round((xp + Math.min(60, km * 5)) * 0.5); }
-  } else if (brk) {
-    old = pb(); improved = !AUTO && (!old || ms < old.ms);
-    if (improved) store.pb[TR.id] = { ms, ghost: ghostRec };
-    if (improved && old) coins += 5;
+    if (!AUTO) {
+      // cofres de cada 5 km (2026-12-08): solo los que aún no abriste hoy
+      const n = Math.min(reto.SV_CHEST_MAX, Math.floor(dist / reto.SV_CHEST_M));
+      for (let i = prevChests + 1; i <= n; i++) {
+        const c = reto.svChest(i);
+        coins += c.gold; pink += c.pink; gems += c.gems; passPts += c.pts;
+        lines.push(`🎁 Cofre de ${c.name.toLowerCase()} (${c.km} km) · ${rewardText(c)}`);
+      }
+      if (n > prevChests) { md.chests = n; let cp = 0; for (let i = prevChests + 1; i <= n; i++) cp += reto.svChest(i).pts; passWhy.push(`${cp} por los cofres`); }
+      // pase: 2 puntos por km, como mucho 40
+      const kp = Math.min(40, Math.floor(dist / 1000) * 2); if (kp) { passPts += kp; passWhy.unshift(`${kp} por los km`); }
+    }
+  } else if (chal) {
+    if (!failed) {
+      old = pb(); improved = !AUTO && (!old || ms < old.ms);
+      if (improved) store.pb[TR.id] = { ms, ghost: ghostRec };
+      if (improved && old) coins += 5;
+      goalHit = time <= TR.goal;
+      // premios del reto, una vez al día: terminarlo y bajar del objetivo
+      if (!AUTO && !md.done) { md.done = true; const r = reto.RETO_DONE; coins += r.gold; pink += r.pink; passPts += r.pts; passWhy.push(`${r.pts} por el reto`); lines.push(`🎯 ¡Reto del día terminado! ${rewardText(r)}`); }
+      if (!AUTO && goalHit && !md.goal) { md.goal = true; const r = reto.RETO_GOAL; coins += r.gold; pink += r.pink; passPts += r.pts; passWhy.push(`${r.pts} por el objetivo`); lines.push(`🏆 ¡Has bajado del objetivo del reto! ${rewardText(r)}`); }
+    }
   } else {
     const n = TR.level;
     prevStars = store.story.s[n] | 0;
@@ -587,18 +637,21 @@ async function finishMode() {
     const ev = [['race', 1], ['laps', surv ? Math.floor(dist / 4000) : laps()]];
     if (sto) ev.push(['medal', stars]);
     if (!car.crashes) ev.push(['clean', 1]);
-    if (brk && improved && old) ev.push(['beat', 1]);
+    if (chal && improved && old) ev.push(['beat', 1]);
+    if (sto && stars > 0) ev.push(['story', 1]);
+    if (chal) { ev.push(['reto', 1]); if (goalHit) ev.push(['retogoal', 1]); }
+    if (surv) { const km = Math.floor(dist / 1000); ev.push(['svkm', km], ['svdist', km], ['svchest', Math.max(0, Math.min(reto.SV_CHEST_MAX, Math.floor(dist / reto.SV_CHEST_M)) - prevChests)]); }
     for (const [e, n] of ev) if (n > 0) applyMissions(meta.missionEvent(store, day, e, n), lines);
     const st = meta.touchStreak(store, day);
     if (st) { grant(st.reward); lines.push(`🔥 Racha: día ${st.n}${st.k === 7 ? ' · ¡semana completa, premio doble!' : ''} · ${rewardText(st.reward)}${st.lost ? `<br><span class="muted">Se perdió la racha anterior de ${st.lost} días</span>` : ''}`); }
-    passLines(sto ? !failed : brk && time < ghostTarget() / 1000, !surv && !car.crashes, lines);
+    passLines(sto ? !failed : chal && time < ghostTarget() / 1000, !surv && !car.crashes, lines, passPts, passWhy);
   }
   $('rExtra').innerHTML = lines.map((l) => `<div>${l}</div>`).join('');
-  $('rHead').textContent = surv ? '♾️ SUPERVIVENCIA' : brk ? '🛑 FRENO PROHIBIDO' : `📖 NIVEL ${TR.level}${failed ? ' · FALLADO' : ''}`;
+  $('rHead').textContent = surv ? '♾️ SUPERVIVENCIA' : chal ? `🎯 RETO DEL DÍA${failed ? ' · FALLADO' : ''}` : `📖 NIVEL ${TR.level}${failed ? ' · FALLADO' : ''}`;
   $('rTime').textContent = surv ? fmtDist(dist) : fmt(time);
   const tag = $('rTag');
   if (AUTO) { tag.textContent = 'PILOTO AUTOMÁTICO · NO CUENTA'; tag.className = 'tag'; }
-  else if (failed) { tag.textContent = 'Te has salido: en este nivel no se puede'; tag.className = 'tag'; }
+  else if (failed) { tag.textContent = chal ? 'Te has salido: en el reto de hoy no se puede' : 'Te has salido: en este nivel no se puede'; tag.className = 'tag'; }
   else if (sto) { tag.textContent = stars > prevStars ? (prevStars ? '¡MÁS ESTRELLAS!' : '¡NIVEL SUPERADO!') : `Tu mejor: ${fmt((store.story.t[TR.level] || ms) / 1000)}`; tag.className = stars > prevStars ? 'tag ok' : 'tag'; }
   else if (improved && old) { tag.textContent = 'NUEVO RÉCORD PERSONAL'; tag.className = 'tag ok'; }
   else if (improved) { tag.textContent = 'PRIMERA MARCA DE HOY'; tag.className = 'tag ok'; }
@@ -607,7 +660,8 @@ async function finishMode() {
   const chip = (t) => { const e = document.createElement('span'); e.textContent = t; sp.append(e); };
   if (surv) { chip(`Tiempo ${fmt(time)}`); chip(`Vel. máx. +${Math.round((survVmax(dist) / PHYS.VMAX - 1) * 100)} %`); }
   else lapTimes.forEach((l, i) => chip(`V${i + 1} ${fmt(l)}`));
-  if (brk || (sto && TR.brakes != null)) chip(`Frenos: ${TR.brakes - Math.max(0, brakesLeft)} de ${TR.brakes}`);
+  if (chal) chip(goalHit ? `🏆 Objetivo ${fmt(TR.goal)} ✓` : `Objetivo: ${fmt(TR.goal)}`);
+  if ((chal || sto) && TR.brakes != null) chip(`Frenos: ${TR.brakes - Math.max(0, brakesLeft)} de ${TR.brakes}`);
   if (car.crashes && !surv) chip(`${car.crashes} salida${car.crashes > 1 ? 's' : ''}`);
   $('rMedalBox').classList.toggle('hide', !sto);
   if (sto) {
@@ -907,6 +961,46 @@ function pose(s, d, ddot, v, ex, sgn) {
   const w = worldAt(T, s, d);
   return { x: w.x, y: w.y, ang: w.ang + Math.atan2(ddot, Math.max(v, 40)) + sgn * Math.min(ex, 1) * 0.5 };
 }
+// ---------- Supervivencia: lápidas y pórticos de cofre (2026-12-08) ----------
+// Una lápida donde acabó hoy cada jugador de la tabla (y la tuya, dorada, en tu récord). Van a un lado u otro de la pista.
+function buildTombs() {
+  if (TR.kind !== 'surv') { tombs = []; tombNext = 0; return; }
+  const out = [], p = pb();
+  for (const r of board.get(TR.id) || []) if (r.player_id !== store.id && r.time_ms > 150) out.push({ s: r.time_ms, name: r.name, av: avOf(r) });
+  if (p && p.ms > 150) out.push({ s: p.ms, name: 'Tu récord', me: true });
+  out.sort((a, b) => a.s - b.s);
+  tombs = out.slice(-40);
+  tombs.forEach((t, i) => { t.d = (i % 2 ? 1 : -1) * (W + 18); });
+  tombNext = 0;
+  while (tombNext < tombs.length && tombs[tombNext].s < car.s) tombNext++;
+}
+function drawTomb(c, x, y, me) {
+  c.fillStyle = 'rgba(0,0,0,.28)'; c.beginPath(); c.ellipse(x + 3, y + 7, 11, 5, 0, 0, 7); c.fill();
+  c.fillStyle = me ? '#f5c542' : '#8e95a3'; c.strokeStyle = me ? '#8a5a00' : '#3d4350'; c.lineWidth = 1.6;
+  c.beginPath(); c.moveTo(x - 8, y + 7); c.lineTo(x - 8, y - 6); c.arc(x, y - 6, 8, Math.PI, 0); c.lineTo(x + 8, y + 7); c.closePath(); c.fill(); c.stroke();
+  c.strokeStyle = me ? '#8a5a00' : '#4b5260'; c.lineWidth = 1.8;
+  c.beginPath(); c.moveTo(x, y - 9); c.lineTo(x, y + 2); c.moveTo(x - 4, y - 5); c.lineTo(x + 4, y - 5); c.stroke();
+}
+// pórtico de cofre cada 5 km: dos postes y una banda; brilla si el cofre de hoy aún está por abrir
+function drawChestGates(c, view, now) {
+  const got = modesToday().chests | 0;
+  for (let i = 1; i <= reto.SV_CHEST_MAX; i++) {
+    const s = i * reto.SV_CHEST_M; if (s > T.L) break;
+    const a = worldAt(T, s, -W - 8), b = worldAt(T, s, W + 8);
+    if (Math.max(a.x, b.x) < view.x0 - 40 || Math.min(a.x, b.x) > view.x1 + 40 || Math.max(a.y, b.y) < view.y0 - 40 || Math.min(a.y, b.y) > view.y1 + 40) continue;
+    const ch = reto.svChest(i), open = i <= got;
+    const col = open ? '#7a7f8a' : ['#b06a2c', '#cfd6e0', '#f5c542', '#7fe8ff'][Math.min(i, 4) - 1];
+    c.lineCap = 'round';
+    c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 14; c.beginPath(); c.moveTo(a.x + 3, a.y + 4); c.lineTo(b.x + 3, b.y + 4); c.stroke();
+    c.strokeStyle = col; c.lineWidth = 11; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+    if (!open) { c.strokeStyle = `rgba(255,255,255,${0.35 + 0.35 * Math.sin(now * 6)})`; c.lineWidth = 4; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); }
+    for (const p of [a, b]) { c.fillStyle = '#2a2140'; c.beginPath(); c.arc(p.x, p.y, 9, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(p.x, p.y, 6, 0, 7); c.fill(); }
+    const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    c.font = '34px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.globalAlpha = open ? 0.5 : 1; c.fillText(ch.gems ? '💎' : '🎁', m.x, m.y - 2); c.globalAlpha = 1;
+    c.lineCap = 'butt'; c.textBaseline = 'alphabetic';
+  }
+}
 let lastNow = 0;
 function render(alpha, dt) {
   const now = performance.now() / 1000;
@@ -958,6 +1052,15 @@ function render(alpha, dt) {
   // marcas de derrape
   for (const k of skids) { if (k.x < view.x0 || k.x > view.x1 || k.y < view.y0 || k.y > view.y1) continue; ctx.fillStyle = `rgba(20,20,24,${k.a})`; ctx.fillRect(k.x - 1.6, k.y - 1.6, 3.2, 3.2); }
   const drawEnt = (e) => { drawTrail(e.key, e.veh, now); drawVehicle(ctx, e.veh, e.p.x, e.p.y, e.p.ang, { alpha: e.alpha ?? 1, tm: now, lift: e.br ? 10 : 0 }); };
+  const tombVis = [];
+  if (TR.kind === 'surv') {
+    drawChestGates(ctx, view, now);
+    for (const tb of tombs) {
+      const w = worldAt(T, tb.s, tb.d);
+      if (w.x < view.x0 - 30 || w.x > view.x1 + 30 || w.y < view.y0 - 30 || w.y > view.y1 + 30) continue;
+      drawTomb(ctx, w.x, w.y, tb.me); tombVis.push({ tb, w });
+    }
+  }
   ents.sort((a, b) => (a.me ? 1 : 0) - (b.me ? 1 : 0));
   for (const e of ents) if (!e.br) drawEnt(e);
   drawBridges(ctx, T, view);
@@ -969,6 +1072,14 @@ function render(alpha, dt) {
   // etiquetas
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.font = '700 12px "Baloo 2", sans-serif'; ctx.textAlign = 'center';
+  ctx.font = '700 10px "Baloo 2", sans-serif';
+  for (const { tb, w } of tombVis) {
+    const x = (w.x * S + ox) / dpr, y = (w.y * S + oy) / dpr - 18, t = tb.me ? 'Tu récord' : tb.name;
+    const bw = ctx.measureText(t).width + 10;
+    ctx.fillStyle = tb.me ? 'rgba(120,80,0,.75)' : 'rgba(20,20,30,.6)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - bw / 2, y - 10, bw, 14, 7) : ctx.rect(x - bw / 2, y - 10, bw, 14); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(t, x, y + 1);
+  }
+  ctx.font = '700 12px "Baloo 2", sans-serif';
   for (const e of ents) {
     if (!e.label) continue;
     const x = (e.p.x * S + ox) / dpr, y = (e.p.y * S + oy) / dpr - 22;
@@ -1046,7 +1157,8 @@ function hud() {
   const t = ticks * STEP;
   $('hTime').textContent = fmt(t);
   if (TR.kind === 'surv') {
-    $('hLap').textContent = fmtDist(endAt ?? car.s);
+    const nx = (Math.floor((endAt ?? car.s) / reto.SV_CHEST_M) + 1) * reto.SV_CHEST_M;
+    $('hLap').textContent = fmtDist(endAt ?? car.s) + (nx / reto.SV_CHEST_M <= reto.SV_CHEST_MAX ? ` · 🎁 ${Math.ceil((nx - (endAt ?? car.s)) / 100) / 10} km`.replace('.', ',') : '');
     const d = $('hDelta'); d.className = ''; d.textContent = `VEL. MÁX. +${Math.round((survVmax(car.s) / PHYS.VMAX - 1) * 100)} %`;
     if (state === 'race' && ticks > 240 * 4) $('hint').style.opacity = 0;
     return;
@@ -1134,20 +1246,20 @@ function openHome() {
   refreshHome();
 }
 function refreshHome() {
-  const gp = TR.kind === 'gp', surv = TR.kind === 'surv', brk = TR.kind === 'brake';
-  $('tourName').textContent = gp ? `Gran Premio · ${TR.w.name} · ${laps()} vueltas` : surv ? `Supervivencia · ${TR.w.name}` : brk ? `Freno prohibido · ${TR.w.name} · ${TR.brakes} frenos` : `Mapa del día · ${TR.w.name}`;
+  const gp = TR.kind === 'gp', surv = TR.kind === 'surv', chal = TR.kind === 'chal';
+  $('tourName').textContent = gp ? `Gran Premio · ${TR.w.name} · ${laps()} vueltas` : surv ? `Supervivencia · ${TR.w.name}` : chal ? `Reto del día · ${reto.retoTitle(TR.reto)}` : `Mapa del día · ${TR.w.name}`;
   $('mDay').classList.toggle('sel', mode === 'day'); $('mGp').classList.toggle('sel', mode === 'gp');
-  $('mSurv').classList.toggle('sel', mode === 'surv'); $('mBrake').classList.toggle('sel', mode === 'brake');
+  $('mSurv').classList.toggle('sel', mode === 'surv'); $('mBrake').classList.toggle('sel', mode === 'chal');
   $('gpDot').classList.toggle('hide', !gpActive());
   wallet();
-  { const ms = meta.missionsFor(store, day), n = ms.filter((m) => m.done).length; $('metaT').textContent = n === 3 ? 'Misiones ✓' : `Misiones ${n}/3`; }
+  { const ms = meta.missionsFor(store, day), n = ms.filter((m) => m.done).length; $('metaT').textContent = n === ms.length ? 'Misiones ✓' : `Misiones ${n}/${ms.length}`; }
   $('meAv').src = avatarURL(store.avatar);
   const p = pb();
   $('myInfo').textContent = '';   // a petición del usuario, encima de CORRER solo salen los intentos
   const nt = (store.tries || {})[TR.id] | 0;
   if (gp) $('myTries').textContent = gpActive() ? (p ? `Tu mejor: ${fmt(p.ms / 1000)} · ${fmtDist(T.L * laps())} en total` : `${laps()} vueltas · ${fmtDist(T.L * laps())} · sábado y domingo`) : `Se corre el sábado y el domingo · premio: legendario + 3 diamantes`;
-  else if (surv) $('myTries').textContent = p ? `Tu récord de hoy: ${fmtDist(p.ms)} · si te sales, se acaba` : 'Llega lo más lejos posible: si te sales, se acaba';
-  else if (brk) $('myTries').textContent = p ? `Tu mejor: ${fmt(p.ms / 1000)} · solo puedes soltar ${TR.brakes} veces` : `Solo puedes soltar el dedo ${TR.brakes} veces en ${laps()} vueltas`;
+  else if (surv) { const c = modesToday().chests | 0, nx = Math.min(reto.SV_CHEST_MAX, c + 1); $('myTries').textContent = (p ? `Tu récord de hoy: ${fmtDist(p.ms)}` : 'Si te sales, se acaba') + (c >= reto.SV_CHEST_MAX ? ' · ¡todos los cofres de hoy!' : ` · 🎁 próximo cofre a ${nx * 5} km`); }
+  else if (chal) { const md = modesToday(), r = TR.reto, rules = r.mods.map((k) => reto.MODS[k].desc.replace('unas pocas veces', `${TR.brakes} veces`)).join(' · '); $('myTries').textContent = `${rules} · 🏆 objetivo ${fmt(TR.goal)}${md.goal ? ' ✓' : ''}${p ? ` · tu mejor ${fmt(p.ms / 1000)}` : ''}`; }
   else $('myTries').textContent = `Intentos totales: ${nt}`;
   $('bRace').textContent = gp && !gpActive() ? 'ABRE EL SÁBADO' : 'CORRER';
   $('bRace').disabled = gp && !gpActive();
@@ -1159,7 +1271,7 @@ $('mDay').onclick = () => { if (mode !== 'day') setMode('day'); };
 $('mGp').onclick = () => { if (mode !== 'gp') setMode('gp'); };
 $('mDuel').onclick = () => openDuels();
 $('mSurv').onclick = () => { if (mode !== 'surv') setMode('surv'); };
-$('mBrake').onclick = () => { if (mode !== 'brake') setMode('brake'); };
+$('mBrake').onclick = () => { if (mode !== 'chal') setMode('chal'); };   // botón del Reto del día (antes Freno prohibido)
 $('mStory').onclick = () => openStory();
 
 // ---------- modo historia (2026-12-05) ----------
@@ -1274,6 +1386,7 @@ async function loadBoard(id) {
     board.set(id, rows);
     if (id === TR.id && !$('home').classList.contains('hide')) renderBubbles();
     if (id === TR.id && state === 'count' && rival && rival.auto) { pickDefaultRival(); showRivalPill(); }
+    if (id === TR.id && TR.kind === 'surv' && state !== 'race') buildTombs();
     loadLeaderGhost(id);
   } catch {}
 }
@@ -1650,7 +1763,7 @@ async function openModeBoard() {
   boardMode = m;
   boardTab(false);
   $('pBoard').querySelector('.seg').classList.add('hide'); $('bbTabs').classList.add('hide');
-  $('bbName').textContent = `${MODE_NAME[TR.kind]} · ${TR.w.name} · hoy`;
+  $('bbName').textContent = `${MODE_TITLE[TR.kind]} · ${TR.w.name} · hoy`;
   showOnly('pBoard');
   const list = $('list'), foot = $('boardFoot');
   list.innerHTML = '<div class="empty">Cargando…</div>'; foot.textContent = '';
@@ -1986,7 +2099,7 @@ function buyDiaTrail(t) {
 }
 function vipSection(list) {
   const h = document.createElement('div'); h.className = 'offhead viphead';
-  h.innerHTML = `<b>💎 EXCLUSIVOS DE DIAMANTE</b><br><span class="muted">Lo más raro del juego: no salen en la ruleta, ni en cofres, ni en ofertas, ni en premios. Solo se consiguen aquí.</span><div class="vipbal">Tienes <b>${store.gems | 0}</b> <span class="gcoin"></span></div><span class="muted" style="font-size:11px">Diamantes: 3 misiones del día, 7.º día de racha, cofres de nivel, pase, Gran Premio y liga semanal.</span>`;
+  h.innerHTML = `<b>💎 EXCLUSIVOS DE DIAMANTE</b><br><span class="muted">Lo más raro del juego: no salen en la ruleta, ni en cofres, ni en ofertas, ni en premios. Solo se consiguen aquí.</span><div class="vipbal">Tienes <b>${store.gems | 0}</b> <span class="gcoin"></span></div><span class="muted" style="font-size:11px">Diamantes: todas las misiones del día, 7.º día de racha, cofres de nivel, pase, Gran Premio y liga semanal.</span>`;
   list.append(h);
   const row = (icon, name, desc, gems, state, onTap, swatch, cls) => {
     const c = document.createElement('div'); c.className = 'vipc' + (state === 'on' ? ' on' : '') + (cls ? ' ' + cls : '');
@@ -2089,7 +2202,7 @@ function renderMeta() {
       const d = el('misc' + (m.done ? ' done' : ''), `<div class="mist"><b>${m.done ? '✅ ' : ''}${m.name}</b><span class="muted">${m.done ? 'Completada' : `${m.n}/${m.goal}`}</span></div><div class="bar"><i style="width:${(100 * Math.min(1, m.n / m.goal)).toFixed(0)}%"></i></div><div class="misr">${rewardText(m)}</div>`);
     }
     const all = store.mis.all;
-    el('misc' + (all ? ' done' : ''), `<div class="mist"><b>${all ? '🏅 ' : ''}Las 3 misiones</b><span class="muted">${all ? 'Completado' : `${ms.filter((m) => m.done).length}/3`}</span></div><div class="misr">${rewardText(meta.MIS_ALL)} &nbsp;· +20 puntos de pase</div>`);
+    el('misc' + (all ? ' done' : ''), `<div class="mist"><b>${all ? '🏅 ' : ''}Las ${ms.length} misiones</b><span class="muted">${all ? 'Completado' : `${ms.filter((m) => m.done).length}/${ms.length}`}</span></div><div class="misr">${rewardText(meta.MIS_ALL)} &nbsp;· +20 puntos de pase</div>`);
     el('muted center', 'Cada misión suma 10 puntos al pase de temporada.').style.marginTop = '10px';
   } else if (metaTab === 'streak') {
     const st = store.streak || { n: 0, last: '', best: 0 }, alive = meta.streakAlive(store, day), today = st.last === day;

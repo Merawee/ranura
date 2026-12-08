@@ -32,6 +32,8 @@ export function newCar() {
 // Avanza un paso. Devuelve 'crash' si el coche se sale en este paso.
 export function step(t, c, throttle) {
   const dt = STEP;
+  // t.ph (solo el Reto del día, 2026-12-08): parámetros propios de ese circuito. Los demás usan P y no cambian.
+  const Q = t.ph || P;
   if (c.crash > 0) {
     c.crash -= dt;
     c.cx += c.cvx * dt; c.cy += c.cvy * dt;
@@ -42,9 +44,9 @@ export function step(t, c, throttle) {
   }
   // velocidad longitudinal
   // t.vmaxAt (solo Supervivencia, 2026-12-05): velocidad máxima que sube con la distancia. Los demás circuitos no lo tienen.
-  const VM = t.vmaxAt ? t.vmaxAt(c.s) : P.VMAX;
-  if (throttle) c.v += (P.ACC * (1 - c.v / VM) - P.ROLL * c.v) * dt;
-  else c.v -= (P.BRAKE + P.DRAG * c.v) * dt;
+  const VM = t.vmaxAt ? t.vmaxAt(c.s) : Q.VMAX;
+  if (throttle) c.v += (Q.ACC * (1 - c.v / VM) - Q.ROLL * c.v) * dt;
+  else c.v -= (Q.BRAKE + Q.DRAG * c.v) * dt;
   if (c.v < 0) c.v = 0;
 
   const q = sample(t, c.s);
@@ -55,9 +57,9 @@ export function step(t, c, throttle) {
   const sgn = Math.sign(k);
   let ddot = 0;
   c.ex = 0;
-  const slide = alat > P.G && sgn !== 0;
+  const slide = alat > Q.G && sgn !== 0;
   if (slide) {
-    const ex = (alat - P.G) / P.G;
+    const ex = (alat - Q.G) / Q.G;
     c.ex = ex;
     ddot = -sgn * Math.min(P.SLIDE * ex + 20, 420);
     c.v -= c.v * 0.55 * Math.min(ex, 1.5) * dt; // el derrape come velocidad
@@ -98,21 +100,21 @@ export function step(t, c, throttle) {
 // Piloto automático: frena justo a tiempo antes de cada curva (para el
 // tiempo objetivo y para tener un rival cuando aún no hay récords).
 export function makeBot(t, margin = 0.97) {
-  const n = t.n, vs = new Float32Array(n);
-  for (let i = 0; i < n; i++) vs[i] = Math.abs(t.k[i]) < 1e-5 ? 9999 : Math.sqrt((P.G * margin) / Math.abs(t.k[i]));
+  const n = t.n, vs = new Float32Array(n), Q = t.ph || P;
+  for (let i = 0; i < n; i++) vs[i] = Math.abs(t.k[i]) < 1e-5 ? 9999 : Math.sqrt((Q.G * margin) / Math.abs(t.k[i]));
   const vAt = (i, d) => {
     if (!t.free || !d) return vs[i];
     const k = Math.abs(t.k[i] / Math.max(0.25, 1 - t.k[i] * d));
-    return k < 1e-5 ? 9999 : Math.sqrt((P.G * margin) / k);
+    return k < 1e-5 ? 9999 : Math.sqrt((Q.G * margin) / k);
   };
   return (c) => {
     if (c.crash > 0) return false;
     const i0 = Math.floor(c.s / DS);
-    const look = Math.ceil((c.v * c.v) / (2 * P.BRAKE) / DS) + 6;
+    const look = Math.ceil((c.v * c.v) / (2 * Q.BRAKE) / DS) + 6;
     let lim = 9999;
     for (let j = 0; j < look; j++) {
       const v = vAt((i0 + j) % n, c.d), x = j * DS;
-      const braking = P.BRAKE + P.DRAG * v * 0.5;
+      const braking = Q.BRAKE + Q.DRAG * v * 0.5;
       const l = Math.sqrt(v * v + 2 * braking * x);
       if (l < lim) lim = l;
     }
