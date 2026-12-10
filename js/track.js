@@ -108,6 +108,9 @@ const NOCROSS = new Set(['loop', 'trefoil', 'peanut', 'square', 'star']);
 const MIX = {
   sprint: [['loop', 0.45], ['eight', 0.3], ['limacon', 0.25]],
   pro: [['loop', 0.22], ['eight', 0.22], ['limacon', 0.18], ['wave', 0.2], ['knot', 0.18]],
+  // mapa del día desde el 2026-12-11 (a petición del usuario: más cortos y algo más sencillos, como m1).
+  // La forma se elige en cada intento (no por semilla) para que haya más variedad entre días.
+  daily: [['loop', 0.4], ['eight', 0.35], ['limacon', 0.25]],
 };
 function pick(rng, list) {
   let r = rng(), acc = 0;
@@ -175,8 +178,10 @@ function findCrossings(pts, tx, ty) {
 
 // gp (Gran Premio del fin de semana, 5 vueltas) y duel (duelos 1 contra 1, 2 vueltas de un circuito muy largo): añadidos el 2026-12-05;
 // usan la misma generación que `pro` con tamaños mayores (`big`). No tocan sprint/pro (sus mapas y récords no cambian).
-const SIZE = { sprint: { rx: 700, ry: 940, minR: 105 }, pro: { rx: 760, ry: 1020, minR: 82 }, gp: { rx: 900, ry: 1200, minR: 86, big: true }, duel: { rx: 1150, ry: 1550, minR: 88, big: true } };
-export const LAPS_OF = { sprint: 2, pro: 2, gp: 5, duel: 2 };
+const SIZE = { daily: { rx: 560, ry: 760, minR: 84 }, sprint: { rx: 700, ry: 940, minR: 105 }, pro: { rx: 760, ry: 1020, minR: 82 }, gp: { rx: 900, ry: 1200, minR: 86, big: true }, duel: { rx: 1150, ry: 1550, minR: 88, big: true } };
+// daily: parámetros del mapa del día desde el 2026-12-11. No cambiarlos: cambiarían los mapas ya jugados.
+export const DAILY = { n0: 9, nr: 5, jit: 0.22, hp: 0.15, maxX: 2, sc: { loop: 1, eight: 0.85, limacon: 0.72 } };
+export const LAPS_OF = { daily: 2, sprint: 2, pro: 2, gp: 5, duel: 2 };
 
 // mode: 'sprint' | 'pro' | 'gp' | 'duel'
 // `from`: intento por el que empezar (los mapas fijos guardan el que funcionó
@@ -185,28 +190,28 @@ export function buildTrack(dayId, mode, from = 0, force = null) {
   const seed = hashStr(dayId + ':' + mode + ':ranura2');
   const pro = mode !== 'sprint';
   const { rx, ry, minR } = SIZE[mode];
-  const big = !!SIZE[mode].big;
+  const big = !!SIZE[mode].big, daily = mode === 'daily';
   const want = force || pick(mulberry32(seed), MIX[mode] || MIX.pro);
-  for (let attempt = from; attempt < 400; attempt++) {
+  for (let attempt = from; attempt < (daily ? 1296 : 400); attempt++) {
     const rng = mulberry32(seed + attempt * 7919);
-    const shape = attempt < 250 ? want : 'loop';
-    const f = SHAPES[shape];
-    const n = (big ? 17 : pro ? 14 : 10) + Math.floor(rng() * 6);
+    const shape = daily && !force ? pick(rng, MIX.daily) : attempt < 250 ? want : 'loop';
+    const f = SHAPES[shape], sc = daily ? DAILY.sc[shape] || 1 : 1;
+    const n = (daily ? DAILY.n0 : big ? 17 : pro ? 14 : 10) + Math.floor(rng() * (daily ? DAILY.nr : 6));
     const rot = rng() * Math.PI * 2, cr = Math.cos(rot), sr = Math.sin(rot);
-    const jit = (pro ? 0.26 : 0.16) * (shape === 'loop' ? 1 : 0.55);
+    const jit = (daily ? DAILY.jit : pro ? 0.26 : 0.16) * (shape === 'loop' ? 1 : 0.55);
     const ctrl = [];
     for (let i = 0; i < n; i++) {
       const t = ((i + (rng() - 0.5) * 0.5) / n) * Math.PI * 2;
       let [x, y] = f(t);
       let m = 1 + (rng() - 0.5) * 2 * jit;
-      if (shape === 'loop' && pro && rng() < 0.22) m *= 0.55;     // horquillas
+      if (shape === 'loop' && pro && rng() < (daily ? DAILY.hp : 0.22)) m *= 0.55;     // horquillas
       x = x * m + (rng() - 0.5) * jit * 0.6; y = y * m + (rng() - 0.5) * jit * 0.6;
       ctrl.push({ x: x * cr - y * sr, y: x * sr + y * cr });
     }
     // se suaviza en una malla gruesa (12 u) y se interpola fino al final
-    let crs = resample(normalize(spline(ctrl, 24), rx * 2, ry * 2), 12), pts, g, mk = 0, ok = false;
+    let crs = resample(normalize(spline(ctrl, 24), rx * 2 * sc, ry * 2 * sc), 12), pts, g, mk = 0, ok = false;
     for (let pass = 0; pass < 40; pass++) {
-      crs = resample(normalize(smooth(crs, 3), rx * 2, ry * 2), 12);
+      crs = resample(normalize(smooth(crs, 3), rx * 2 * sc, ry * 2 * sc), 12);
       pts = resample(spline(crs, 6), DS);
       g = geometry(pts);
       mk = 0; for (const k of g.k) mk = Math.max(mk, Math.abs(k));
@@ -217,8 +222,13 @@ export function buildTrack(dayId, mode, from = 0, force = null) {
     if (rng() < 0.5) { pts.reverse(); g = geometry(pts); }
     // salida en la recta más larga
     const m = pts.length, win = 60;
+    // daily: la salida no puede quedar junto a un puente (en los circuitos pequeños el ocho lo tiene en su recta larga)
+    const pre = daily ? findCrossings(pts, g.tx, g.ty) : null;
+    if (daily && !pre) continue;
+    const cyc = (a, b) => { const d = Math.abs(a - b) % m; return Math.min(d, m - d); };
     let best = 0, bestV = Infinity;
     for (let i = 0; i < m; i += 2) {
+      if (pre && pre.some((c) => cyc(i, c.i) < Math.ceil(340 / DS) || cyc(i, c.j) < Math.ceil(340 / DS))) continue;
       let s = 0;
       for (let o = -win; o <= win / 2; o++) s += Math.abs(g.k[(i + o + m) % m]);
       if (s < bestV) { bestV = s; best = i; }
@@ -228,7 +238,7 @@ export function buildTrack(dayId, mode, from = 0, force = null) {
     const xs = findCrossings(pts, g.tx, g.ty);
     if (!xs) continue;
     if (!NOCROSS.has(shape) && xs.length === 0) continue;  // la forma pedía cruce
-    if (xs.length > (big ? 4 : pro ? 3 : 2)) continue;
+    if (xs.length > (daily ? DAILY.maxX : big ? 4 : pro ? 3 : 2)) continue;
     const clear = Math.ceil(320 / DS);
     const near0 = (i) => Math.min(i, m - i) < clear;
     if (xs.some((c) => near0(c.i) || near0(c.j))) continue;

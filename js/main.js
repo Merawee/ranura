@@ -1,4 +1,4 @@
-import { buildTrack, buildSurvival, worldAt, onBridge, W } from './track.js?v=20261206j';
+import { buildTrack, buildSurvival, worldAt, onBridge, W } from './track.js?v=20261210a';
 import { STEP, LAPS, P as PHYS, newCar, step, makeBot, simulateBot, brakeBudget } from './physics.js?v=20261208a';
 import * as reto from './reto.js?v=20261208a';
 import * as story from './story.js?v=20261206j';
@@ -9,7 +9,7 @@ import * as rt from './rt.js?v=20261208b';
 import { TRAILS, TR_MAP, TR_CATS, LEGACY_TR, trailSim, trailDraw } from './trails.js?v=20261207a';
 import * as meta from './meta.js?v=20261208b';
 import { ROBOTS } from './robots.js?v=20261203q';
-import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks, gpSat, nextGpSat, gpId, gpClosed, gpMap, GP_FIRST } from './maps.js?v=20261205a';
+import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks, gpSat, nextGpSat, gpId, gpClosed, gpMap, GP_FIRST } from './maps.js?v=20261210a';
 
 const $ = (id) => document.getElementById(id);
 const cv = $('game'), ctx = cv.getContext('2d'), gameCtx = ctx;

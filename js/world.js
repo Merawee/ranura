@@ -1,7 +1,7 @@
 // Mundo low-poly alrededor del circuito: islas con acantilados sobre agua,
 // árboles y rocas, puentes en los cruces y semáforo de salida.
 // El suelo se pinta por trozos (CH unidades) y se cachea.
-import { W, LANE, DS, mulberry32, hashStr } from './track.js?v=20261206j';
+import { W, LANE, DS, mulberry32, hashStr } from './track.js?v=20261210a';
 
 export const CH = 320;
 

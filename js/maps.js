@@ -18,6 +18,13 @@ const FIRST = [
 // Más allá de la tabla se busca en el momento (tarda algo más, el resultado es el mismo).
 const FROM0 = '2026-12-09';
 const FROM = '00040402001500000n0g000604000219010008021p000000020k00020300060a2k02003800010f06040403020002030n011g010302000102056z51020p2d03042i0802190i0c080102036z01000000011o0000010i042m1q00080202013v0f0504070000023f03000a040004050r00001j01000m4m05030602030k0n0k010b0f001c00010j00000102025v02030000010a0000000903021v002706040007000109080101010414002f07060n0100701o000o0w0808030g0g0800041v050606163i480m0009384z0201000c0d035r000400000100012z03011q0h052q0h0q060d090000030801000g01066y0o0c010505060g0o5e020d5c05010403000306010h060000020g000008000017030705030200010a042x01050a010a05000u04010400030400321n000g0101040000000002051b07040000000z01020e06070000020i070e0l02106z0001050404011j1q0a00040c040k09020g040n0b000l0c0c0103011t010g0a070000096i084q0100230g020k2p025300040p0202217304010109000j01';
+// Desde el 2026-12-11 (a petición del usuario, el 2026-12-10): mapas más cortos y algo más sencillos, tamaño
+// 'daily' de js/track.js. Referencia: m1, el del primer día. Cada día se eligió con la máquina (simulateBot) entre
+// 15,3 y 16,9 s (récord esperado ≈ 15 s), como mucho 2 curvas muy cerradas, la mitad con puente, y que no se parezca
+// a ninguno de los 60 días anteriores. DFROM = intento elegido de cada día (2 cifras base 36) hasta el 2027-02-28;
+// más allá se usa el primer intento válido (sin esos filtros). No cambiar nada de un día ya jugado.
+const DFROM0 = '2026-12-11';
+const DFROM = '080v000i0e1j030157010w0rka0qd90116180i1y3m1uex0f150x3f1o1q4w0q0l4a1u2l3l0u5y5f0bhcif1yh60e7c4h6yek9bft5x0bcg3yvh6e904140oda84slx4z0g9npn3l3a182lhn6y3h304v1h0w3u';
 
 const dayMs = (key) => Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10));
 const keyOf = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -41,6 +48,11 @@ export const trackId = (key) => (key === START ? 'm1' : 'd' + key.replace(/-/g, 
 export function mapForDay(key) {
   const i = Math.round((dayMs(key) - dayMs(START)) / 86400000);
   if (i >= 0 && i < FIRST.length) return { id: trackId(key), day: key, ...FIRST[i] };
+  if (key >= DFROM0) {
+    const k = Math.round((dayMs(key) - dayMs(DFROM0)) / 86400000);
+    const from = 2 * k + 2 <= DFROM.length ? parseInt(DFROM.slice(2 * k, 2 * k + 2), 36) : 0;
+    return { id: trackId(key), day: key, seed: key, mode: 'daily', from };
+  }
   const j = Math.round((dayMs(key) - dayMs(FROM0)) / 86400000);
   const from = j >= 0 && 2 * j + 2 <= FROM.length ? parseInt(FROM.slice(2 * j, 2 * j + 2), 36) : 0;
   return { id: trackId(key), day: key, seed: key, mode: 'pro', from };

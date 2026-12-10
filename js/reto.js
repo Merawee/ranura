@@ -3,7 +3,7 @@
 // Sin DOM: main.js construye el circuito con estos datos. La tabla online sigue siendo la de Freno prohibido
 // (`mode_scores`, board 'fp' + AAAAMMDD: menos tiempo es mejor), así no hizo falta tocar la base de datos.
 // No cambiar MAIN, EXTRA ni la semilla de un día ya jugado.
-import { hashStr, mulberry32 } from './track.js?v=20261206j';
+import { hashStr, mulberry32 } from './track.js?v=20261210a';
 
 // ph = multiplicadores de los parámetros de js/physics.js (P) solo en este circuito
 export const MODS = {
