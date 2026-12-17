@@ -31,6 +31,15 @@ export async function submit(me, track, ms, car, avatar, ghost) {
   if (isMode(track)) return rpc('mode_submit', { p_id: me.id, p_secret: me.secret, p_board: track, p_value: ms, p_car: car, p_avatar: avatar | 0, p_ghost: ghost || null });
   return rpc('submit_score', { p_id: me.id, p_secret: me.secret, p_track: track, p_time: ms, p_car: car, p_avatar: avatar | 0, p_ghost: ghost });
 }
+// estela con la que se hizo una marca ya enviada (2026-12-17): board = mapa, sv…/fp… o 'duel:<id>'
+export async function setTrail(me, board, ms, trail) {
+  return rpc('set_trail', { p_id: me.id, p_secret: me.secret, p_board: board, p_time: ms | 0, p_trail: trail || null });
+}
+// mejor marca de Supervivencia de un jugador entre dos tableros (sv + AAAAMMDD), para devolver cofres perdidos
+export async function svBest(id, from, to) {
+  const r = await get(`mode_scores?select=value&player_id=eq.${encodeURIComponent(id)}&board=gte.${from}&board=lt.${to}&order=value.desc&limit=1`);
+  return r[0] ? r[0].value | 0 : 0;
+}
 // perfil público (estadísticas y vehículo favorito) de cualquier jugador
 export async function profile(id) {
   return rpc('public_profile', { p_id: id });
@@ -40,8 +49,8 @@ export async function rank(me, track) {
   return rpc('player_rank', { p_track: track, p_id: me.id });
 }
 export async function top(track, limit = 100) {
-  if (isMode(track)) return get(`mode_scores?select=player_id,name,time_ms:value,car,avatar&board=eq.${encodeURIComponent(track)}&order=value.${track.startsWith('sv') ? 'desc' : 'asc'},updated_at.asc&limit=${limit}`);
-  return get(`scores?select=player_id,name,time_ms,car,avatar&track=eq.${encodeURIComponent(track)}&order=time_ms.asc,updated_at.asc&limit=${limit}`);
+  if (isMode(track)) return get(`mode_scores?select=player_id,name,time_ms:value,car,avatar,trail&board=eq.${encodeURIComponent(track)}&order=value.${track.startsWith('sv') ? 'desc' : 'asc'},updated_at.asc&limit=${limit}`);
+  return get(`scores?select=player_id,name,time_ms,car,avatar,trail&track=eq.${encodeURIComponent(track)}&order=time_ms.asc,updated_at.asc&limit=${limit}`);
 }
 // Cuentas: entrar por nombre + PIN de 4 números (desde el 2026-12-04) y guardar el progreso
 export async function login(name, secret, pin) {
@@ -86,7 +95,7 @@ export const duelRelease = (me, id) => rpc('duel_release', { p_id: me.id, p_secr
 export const duelFinish = (me, id, ms, ghost, car, avatar) => rpc('duel_finish', { p_id: me.id, p_secret: me.secret, p_duel: id, p_time: ms, p_ghost: ghost, p_car: car | 0, p_avatar: avatar | 0 });
 export const duelAck = (me, id) => rpc('duel_ack', { p_id: me.id, p_secret: me.secret, p_duel: id });
 export async function ghost(track, playerId) {
-  if (isMode(track)) { const r = await get(`mode_scores?select=name,time_ms:value,car,avatar,ghost&board=eq.${encodeURIComponent(track)}&player_id=eq.${encodeURIComponent(playerId)}`); return r[0] || null; }
-  const r = await get(`scores?select=name,time_ms,car,avatar,ghost&track=eq.${encodeURIComponent(track)}&player_id=eq.${encodeURIComponent(playerId)}`);
+  if (isMode(track)) { const r = await get(`mode_scores?select=name,time_ms:value,car,avatar,ghost,trail&board=eq.${encodeURIComponent(track)}&player_id=eq.${encodeURIComponent(playerId)}`); return r[0] || null; }
+  const r = await get(`scores?select=name,time_ms,car,avatar,ghost,trail&track=eq.${encodeURIComponent(track)}&player_id=eq.${encodeURIComponent(playerId)}`);
   return r[0] || null;
 }

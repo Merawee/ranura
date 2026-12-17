@@ -2,7 +2,7 @@
 // oferta del día, pase de temporada y la tercera moneda (diamantes). Solo lógica de datos, sin DOM:
 // main.js aplica los premios que devuelven estas funciones. Todo vive en `store` (local y nube).
 import { hashStr, mulberry32 } from './track.js?v=20261210a';
-import { VEH, RAR_ORDER } from './vehicles.js?v=20261207a';
+import { VEH, RAR_ORDER } from './vehicles.js?v=20261217a';
 import { TRAILS } from './trails.js?v=20261207a';
 
 export const GEM_START = 0;

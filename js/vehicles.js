@@ -140,9 +140,111 @@ const DIA = [
 ];
 for (const [name, shape, v, c1, c2, c3, gems, trail] of DIA)
   VEH.push({ id: VEH.length, name, cat: 'diamante', shape, v, c1, c2, c3, price: -2, gems, dia: true, rar: 'diamante', trail, aura: c2 });
+// ---------- 2026-12-17, a petición del usuario: 10 más de cada rareza y 20 legendarios (ids 108–187) ----------
+// Precio final (sin el ×0,8 de MORE); la rareza sale del precio como siempre. Formas nuevas: bus, heli, sub, snail,
+// manta (legendaria) y prism (diamante). Solo estéticos. Nunca reordenar: los próximos, detrás.
+// [categoría, nombre, forma, variante, color1, color2, color3, precio, estela, aura (míticos y legendarios)]
+const NEW = [
+  // comunes
+  ['clasicos', 'Utilitario', 'car', 0, '#4ea8de', '#ffffff', '#1b3a57', 560],
+  ['clasicos', 'Autobús Escolar', 'bus', 0, '#ffc300', '#1b1b1b', '#3a3a3a', 720],
+  ['bolidos', 'Kart Limón', 'formula', 0, '#d4f000', '#2b2d42', '#1b1b1b', 600],
+  ['todoterreno', 'Quad', 'truck', 0, '#ff6b35', '#1b1b1b', '#f7c59f', 640],
+  ['motos', 'Ciclomotor', 'bike', 1, '#90be6d', '#ffffff', '#277da1', 560],
+  ['lanchas', 'Kayak', 'boat', 0, '#f94144', '#ffd166', '#073b4c', 600],
+  ['aviones', 'Avioneta Escuela', 'plane', 0, '#f8961e', '#ffffff', '#264653', 760],
+  ['naves', 'Cápsula', 'ship', 0, '#e9ecef', '#4361ee', '#212529', 880],
+  ['rarezas', 'Caracol', 'snail', 0, '#c9a227', '#7f5539', '#ffe8d6', 720, 'gotas'],
+  ['aviones', 'Helicóptero', 'heli', 0, '#e63946', '#f1faee', '#1d3557', 960],
+  // especiales
+  ['clasicos', 'Autobús Urbano', 'bus', 1, '#2a9d8f', '#e9f5db', '#264653', 1200],
+  ['clasicos', 'Coche Patrulla', 'car', 1, '#ffffff', '#1d3557', '#e63946', 1360],
+  ['bolidos', 'Fórmula Verde', 'formula', 2, '#2b9348', '#ffd60a', '#081c15', 1280],
+  ['todoterreno', 'Pick-up', 'truck', 1, '#9a031e', '#e0e0e0', '#2b2b2b', 1200],
+  ['motos', 'Enduro', 'bike', 1, '#ffba08', '#1b1b1b', '#d00000', 1440],
+  ['lanchas', 'Submarino Amarillo', 'sub', 0, '#ffd60a', '#ff8800', '#1b1b1b', 1520, 'bubbles'],
+  ['aviones', 'Heli Rescate', 'heli', 1, '#ff7b00', '#ffffff', '#1b1b1b', 1600],
+  ['naves', 'Explorador', 'ship', 1, '#90e0ef', '#0077b6', '#03045e', 1400],
+  ['rarezas', 'Caracol Turbo', 'snail', 1, '#80ed99', '#38a3a5', '#22577a', 1360, 'neon_verde'],
+  ['rarezas', 'Patito Azul', 'duck', 0, '#4cc9f0', '#ff8800', '#1b1b1b', 1120, 'wake'],
+  // super especiales
+  ['clasicos', 'Muscle Car', 'car', 2, '#d00000', '#ffffff', '#111111', 1840],
+  ['bolidos', 'Monoplaza Noche', 'formula', 3, '#14213d', '#fca311', '#000000', 2000],
+  ['todoterreno', 'Grúa', 'truck', 5, '#ffd000', '#1b1b1b', '#3a3a3a', 1760],
+  ['motos', 'Café Racer', 'bike', 2, '#6f1d1b', '#ffe6a7', '#432818', 1920],
+  ['lanchas', 'Submarino Militar', 'sub', 1, '#4a5759', '#b0c4b1', '#1b1b1b', 2080, 'bubbles'],
+  ['aviones', 'Heli Turbo', 'heli', 1, '#7209b7', '#f72585', '#10002b', 2240],
+  ['naves', 'Interceptor', 'ship', 3, '#ef233c', '#2b2d42', '#edf2f4', 2160],
+  ['rarezas', 'Bañera Pirata', 'tub', 0, '#5c3d2e', '#4cc9f0', '#1b1b1b', 1840, 'wake'],
+  ['clasicos', 'Autobús de Dos Pisos', 'bus', 2, '#c1121f', '#fdf0d5', '#003049', 1920],
+  ['lanchas', 'Lancha Patrulla', 'boat', 3, '#003566', '#ffd60a', '#000814', 1680],
+  // épicos
+  ['clasicos', 'Clásico Medianoche', 'car', 3, '#0b132b', '#5bc0be', '#1c2541', 2560],
+  ['bolidos', 'GT Carbono', 'formula', 4, '#1b1b1b', '#e63946', '#6c757d', 2880],
+  ['todoterreno', 'Monstruo Tóxico', 'truck', 4, '#70e000', '#1b1b1b', '#9ef01a', 2720, 'toxico'],
+  ['motos', 'Moto Neón', 'bike', 4, '#10002b', '#00f5d4', '#f72585', 2800, 'neon_cian'],
+  ['lanchas', 'Submarino Abisal', 'sub', 1, '#03045e', '#00b4d8', '#caf0f8', 3040, 'bubbles'],
+  ['aviones', 'Heli Furtivo', 'heli', 0, '#2b2d42', '#8d99ae', '#000000', 2960],
+  ['naves', 'Destructor', 'ship', 5, '#3c096c', '#ff6d00', '#10002b', 3200],
+  ['rarezas', 'Caracol Galáctico', 'snail', 1, '#3a0ca3', '#f72585', '#4cc9f0', 2640, 'galaxia'],
+  ['clasicos', 'Autobús Fiesta', 'bus', 1, '#ff5d8f', '#ffd60a', '#7b2cbf', 2480, 'confeti'],
+  ['rarezas', 'Tostadora Cromada', 'toaster', 0, '#e0e6ed', '#7f8c9b', '#ffba08', 2400, 'spark'],
+  // míticos
+  ['clasicos', 'Taxi de Oro', 'car', 1, '#ffd700', '#1b1b1b', '#b8860b', 12000, 'oro', '#ffd700'],
+  ['bolidos', 'Kart Infernal', 'formula', 0, '#1b1b1b', '#ff4800', '#ffba08', 12400, 'infierno', '#ff4800'],
+  ['todoterreno', 'Rally Polar', 'truck', 2, '#ffffff', '#48cae4', '#03045e', 12800, 'escarcha', '#90e0ef'],
+  ['motos', 'Moto Fantasma', 'bike', 4, '#e0e1dd', '#778da9', '#0d1b2a', 13200, 'fantasmas', '#e0e1dd'],
+  ['lanchas', 'Submarino Kraken', 'sub', 1, '#5a189a', '#ff6d00', '#240046', 13600, 'abismo', '#9d4edd'],
+  ['aviones', 'Heli Real', 'heli', 1, '#3c096c', '#ffd700', '#e0aaff', 14000, 'aurora', '#ffd700'],
+  ['naves', 'Cometa Azul', 'ship', 2, '#4cc9f0', '#ffffff', '#03045e', 14400, 'cometa', '#4cc9f0'],
+  ['rarezas', 'Caracol Dorado', 'snail', 0, '#ffd700', '#b8860b', '#fff3b0', 12800, 'oro', '#ffd700'],
+  ['clasicos', 'Autobús Arcoíris', 'bus', 0, '#ffffff', '#ff5d8f', '#4cc9f0', 13200, 'arco_doble', '#ff5d8f'],
+  ['rarezas', 'Nube Tormenta', 'cloud', 0, '#adb5bd', '#495057', '#ffd60a', 13600, 'tormenta', '#ffd60a'],
+  // legendarios (20)
+  ['leyendas', 'Manta Celeste', 'manta', 0, '#4cc9f0', '#caf0f8', '#03045e', 22000, 'aurora', '#4cc9f0'],
+  ['leyendas', 'Manta Infernal', 'manta', 1, '#370617', '#ff4800', '#ffba08', 23000, 'infierno', '#ff4800'],
+  ['leyendas', 'Dragón Negro', 'dragon', 0, '#111111', '#5a189a', '#ff006e', 26000, 'agujero', '#9d4edd'],
+  ['leyendas', 'Fénix Dorado', 'phoenix', 0, '#ffd700', '#ffb703', '#fff3b0', 27000, 'fenix', '#ffd700'],
+  ['leyendas', 'Dragón de Jade', 'dragon', 0, '#2d6a4f', '#95d5b2', '#ffd700', 25000, 'selva', '#52b788'],
+  ['leyendas', 'Tiburón Fantasma', 'shark', 0, '#e0e1dd', '#ffffff', '#778da9', 24000, 'fantasmas', '#e0e1dd'],
+  ['leyendas', 'Fénix Violeta', 'phoenix', 0, '#7b2cbf', '#c77dff', '#ff5d8f', 26000, 'planetas', '#c77dff'],
+  ['leyendas', 'Limusina Galáctica', 'limo', 0, '#10002b', '#7b2cbf', '#4cc9f0', 24000, 'galaxia', '#7b2cbf'],
+  ['leyendas', 'Hot Rod Infernal', 'hotrod', 0, '#1b1b1b', '#ff0054', '#ffbd00', 23000, 'infierno', '#ff0054'],
+  ['leyendas', 'Aerodeslizador Solar', 'hover', 0, '#ffba08', '#ff4800', '#370617', 24000, 'fenix', '#ffba08'],
+  ['clasicos', 'Cupé Eclipse', 'car', 2, '#0d0221', '#ffd23f', '#3a0ca3', 18000, 'rayo_divino', '#ffd23f'],
+  ['bolidos', 'Fórmula Unicornio', 'formula', 5, '#ffffff', '#ff99c8', '#a0c4ff', 21000, 'unicornio', '#ff99c8'],
+  ['todoterreno', 'Monstruo Real', 'truck', 4, '#3c096c', '#ffd700', '#10002b', 19000, 'corona', '#ffd700'],
+  ['motos', 'Moto Rayo Divino', 'bike', 4, '#fff3b0', '#ffd60a', '#ffffff', 20000, 'rayo_divino', '#fff3b0'],
+  ['lanchas', 'Yate del Magnate', 'boat', 5, '#1b4332', '#ffd700', '#ffffff', 22000, 'billetes', '#80ed99'],
+  ['aviones', 'Jet Arcoíris', 'plane', 5, '#ffffff', '#ff5d8f', '#4cc9f0', 21000, 'arco_neon', '#ff5d8f'],
+  ['naves', 'Nave Planetaria', 'ship', 5, '#03045e', '#ffd60a', '#4cc9f0', 25000, 'planetas', '#4cc9f0'],
+  ['rarezas', 'Ovni Unicornio', 'ufo', 4, '#ffc8dd', '#cdb4db', '#a2d2ff', 20000, 'unicornio', '#ffc8dd'],
+  ['lanchas', 'Submarino Real', 'sub', 0, '#ffd700', '#3a0ca3', '#fff3b0', 19000, 'abismo', '#ffd700'],
+  ['aviones', 'Heli Dorado', 'heli', 0, '#ffd700', '#1b1b1b', '#fff3b0', 18000, 'oro', '#ffd700'],
+];
+for (const [cat, name, shape, v, c1, c2, c3, price, trail, aura] of NEW) {
+  const leg = price >= 12000;
+  const rar = leg ? (price <= 14400 ? 'mitico' : 'legend') : price <= 960 ? 'comun' : price <= 1600 ? 'especial' : price <= 2240 ? 'super' : 'epico';
+  VEH.push({ id: VEH.length, name, cat, shape, v, c1, c2, c3, price, rar, leg, aura: leg ? aura : undefined, trail: trail || CATS.find((c) => c.id === cat).trail });
+}
+// 10 de diamante más (2026-12-17): [nombre, forma, variante, color1, color2, color3, diamantes, estela]
+const DIA2 = [
+  ['Zafiro Real', 'crystal', 0, '#1e40ff', '#7da2ff', '#e0e8ff', 50, 'dia_cristal'],
+  ['Amatista', 'crystal', 1, '#9d4edd', '#e0aaff', '#ffffff', 45, 'dia_aurora'],
+  ['Topacio', 'shard', 0, '#ffb703', '#ffe066', '#fff8e1', 45, 'dia_prisma'],
+  ['Aguamarina', 'shard', 1, '#48cae4', '#ade8f4', '#ffffff', 55, 'dia_cristal'],
+  ['Ópalo de Fuego', 'orb', 0, '#ff6d00', '#ffb4a2', '#fff1e6', 60, 'dia_rubi'],
+  ['Perla Negra', 'orb', 1, '#14121b', '#b8b8d1', '#ffffff', 70, 'dia_eclipse'],
+  ['Prisma Lunar', 'prism', 0, '#e0fbfc', '#98c1d9', '#ffffff', 55, 'dia_galaxia'],
+  ['Prisma Solar', 'prism', 1, '#ffd23f', '#ff7b00', '#fff3b0', 65, 'dia_rubi'],
+  ['Esmeralda Real', 'crystal', 1, '#00b37a', '#2dff9b', '#eafff5', 80, 'dia_galaxia'],
+  ['Diamante Supremo', 'prism', 1, '#ffffff', '#7df9ff', '#ffd700', 90, 'dia_eclipse'],
+];
+for (const [name, shape, v, c1, c2, c3, gems, trail] of DIA2)
+  VEH.push({ id: VEH.length, name, cat: 'diamante', shape, v, c1, c2, c3, price: -2, gems, dia: true, rar: 'diamante', trail, aura: c2 });
 export const DIAS = VEH.filter((x) => x.dia);
 export const FREE = VEH.filter((x) => x.price === 0).map((x) => x.id);
-export const wheeled = (veh) => ['car', 'formula', 'truck', 'bike', 'toaster', 'hotrod', 'limo'].includes(veh.shape);
+export const wheeled = (veh) => ['car', 'formula', 'truck', 'bike', 'toaster', 'hotrod', 'limo', 'bus'].includes(veh.shape);
 export const LEGS = VEH.filter((x) => x.leg);
 
 function rr(ctx, x, y, w, h, r) {
@@ -358,6 +460,65 @@ const SHAPES = {
     pg(ctx, k.c3, ...T); ctx.globalAlpha *= 0.5; pg(ctx, k.c2, ...T.map((q) => q * 0.6)); ctx.globalAlpha /= 0.5;
     if (k.v === 1) { ctx.strokeStyle = k.c3; ctx.lineWidth = 0.8; ctx.beginPath(); for (let i = 0; i <= n; i++) ctx.lineTo(P[(i % n) * 2], P[(i % n) * 2 + 1]); ctx.stroke(); }
   },
+  // --- formas nuevas (2026-12-17) ---
+  bus(ctx, k) {
+    const L = k.v === 2 ? 30 : 28;
+    for (const x of [-12, -3, 8]) { fillRR(ctx, x, -7.5, 5, 2.6, 1, TIRE); fillRR(ctx, x, 4.9, 5, 2.6, 1, TIRE); }
+    fillRR(ctx, -L / 2, -6.5, L, 13, 2.5, k.c1);
+    if (k.v === 2) fillRR(ctx, -L / 2 + 1, -5.5, L - 6, 11, 2, k.c3);   // piso de arriba
+    ctx.fillStyle = GLASS; for (let x = -L / 2 + 3; x < L / 2 - 7; x += 4.2) { ctx.fillRect(x, -5.7, 3, 1.6); ctx.fillRect(x, 4.1, 3, 1.6); }
+    fillRR(ctx, L / 2 - 4.5, -5, 3, 10, 1, GLASS);
+    ctx.fillStyle = k.c2; ctx.fillRect(-L / 2 + 1, -0.8, L - 6, 1.6);
+    if (k.v === 1) { ctx.fillStyle = k.c3; ctx.fillRect(-L / 2 + 2, -3, 3, 6); }
+    ctx.fillStyle = '#fff6c9'; ctx.fillRect(L / 2 - 1, -5, 1, 2); ctx.fillRect(L / 2 - 1, 3, 1, 2);
+  },
+  heli(ctx, k, tm) {
+    ctx.fillStyle = k.c2; ctx.fillRect(-16, -1, 12, 2);                  // cola
+    ctx.save(); ctx.translate(-16, 0); ctx.rotate(tm * 30); ctx.fillStyle = 'rgba(40,40,40,.6)'; ctx.fillRect(-0.5, -3.5, 1, 7); ctx.restore();
+    ctx.fillStyle = k.c3; ctx.fillRect(-4, -7, 11, 1); ctx.fillRect(-4, 6, 11, 1);   // patines
+    el(ctx, 1, 0, 9, 5.5, k.c1); el(ctx, 5.5, 0, 3.8, 4, GLASS); el(ctx, 6.4, -1.3, 1.2, 0.9, SHINE);
+    if (k.v === 1) { ctx.fillStyle = k.c2; ctx.fillRect(-5, -5.3, 2, 10.6); }
+    ctx.save(); ctx.rotate(tm * 22); ctx.fillStyle = 'rgba(25,25,25,.5)';
+    ctx.fillRect(-15, -0.9, 30, 1.8); ctx.fillRect(-0.9, -15, 1.8, 30); ctx.restore();
+    el(ctx, 0, 0, 1.7, 1.7, k.c3);
+  },
+  sub(ctx, k, tm) {
+    pg(ctx, k.c2, -11, 0, -16, -5.5, -16, 5.5);                          // timón
+    el(ctx, 0, 0, 14, 5.5, k.c1);
+    if (k.v === 1) { ctx.fillStyle = k.c3; ctx.fillRect(-11, -0.5, 22, 1); }
+    for (const x of [-7, 7]) el(ctx, x, 0, 1.4, 1.4, GLASS);
+    fillRR(ctx, -3, -2.6, 8, 5.2, 2.4, k.c2); el(ctx, 3, 0, 1, 1, k.c3);   // torreta y periscopio
+    el(ctx, 4, -3.4, 1.5, 0.9, SHINE);
+    ctx.save(); ctx.translate(-14.5, 0); ctx.rotate(tm * 14); ctx.fillStyle = k.c3; ctx.fillRect(-0.6, -3, 1.2, 6); ctx.restore();
+  },
+  snail(ctx, k, tm) {
+    const w = Math.sin(tm * 4) * 0.6;
+    el(ctx, 1, 0, 13, 4.2, k.c3); el(ctx, 12, 0, 3.4, 3, k.c3);          // cuerpo
+    ctx.strokeStyle = k.c3; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(13, -1.5); ctx.lineTo(17, -3.5 + w); ctx.moveTo(13, 1.5); ctx.lineTo(17, 3.5 - w); ctx.stroke();
+    el(ctx, 17, -3.5 + w, 0.9, 0.9, '#1b1b1b'); el(ctx, 17, 3.5 - w, 0.9, 0.9, '#1b1b1b');
+    if (k.v === 1) pg(ctx, '#ff7b00', -9, -2, -15 - 3 * Math.abs(Math.sin(tm * 20)), 0, -9, 2);   // turbo
+    el(ctx, -2, 0, 8.5, 8.5, k.c1);                                      // concha
+    ctx.strokeStyle = k.c2; ctx.lineWidth = 1.6; ctx.beginPath();
+    for (let a = 0; a < 12; a += 0.3) { const r = 0.6 * a; ctx.lineTo(-2 + Math.cos(a + tm) * r, Math.sin(a + tm) * r); }
+    ctx.stroke(); el(ctx, -4, -3, 2, 1.4, SHINE);
+  },
+  manta(ctx, k, tm) {     // legendaria: raya gigante que vuela batiendo las alas
+    const f = 0.75 + 0.25 * Math.sin(tm * 5);
+    ctx.strokeStyle = k.c1; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-6, 0); ctx.quadraticCurveTo(-13, Math.sin(tm * 6) * 3, -20, Math.sin(tm * 6 + 1) * 2); ctx.stroke();
+    pg(ctx, k.c1, 10, 0, 4, -3, -2, -16 * f, -7, -12 * f, -6, 0, -7, 12 * f, -2, 16 * f, 4, 3);
+    pg(ctx, k.c2, 7, 0, 2, -2, -2, -10 * f, -4, -7 * f, -4, 7 * f, -2, 10 * f, 2, 2);
+    pg(ctx, k.c1, 9, -2.5, 13, -4, 10.5, -1); pg(ctx, k.c1, 9, 2.5, 13, 4, 10.5, 1);   // cuernos
+    el(ctx, 7.5, -1.8, 0.8, 0.8, k.c3); el(ctx, 7.5, 1.8, 0.8, 0.8, k.c3);
+    if (k.v === 1) for (const s of [-1, 1]) el(ctx, -2, s * 7 * f, 1.3, 1.3, k.c3);
+  },
+  prism(ctx, k, tm) {     // diamante: prisma triangular que flota con dos luces detrás
+    const b = Math.sin(tm * 2) * 0.8, P = [14, 0, -10, -10 - b, -6, 0, -10, 10 + b];
+    ctx.globalAlpha *= 0.9; pg(ctx, k.c2, ...P.map((q) => q * 1.1)); ctx.globalAlpha /= 0.9;
+    pg(ctx, k.c1, ...P); facets(ctx, [1, 0], P, tm, k.id);
+    pg(ctx, k.c3, 7, 0, 0, -2.4, -2, 0, 0, 2.4);
+    const f = 0.6 + 0.4 * Math.sin(tm * 16);
+    for (const s of [-1, 1]) el(ctx, -9, s * 8, 2 * f, 2 * f, k.v === 1 ? '#ffd23f' : '#ffffff');
+  },
   cloud(ctx, k) { for (const [x, y, r] of [[-6, 0, 7], [2, -3, 7], [3, 4, 6.5], [9, 0, 5.5], [-11, 2, 4.5]]) el(ctx, x + 1, y + 1.5, r, r, k.c2); for (const [x, y, r] of [[-6, 0, 7], [2, -3, 7], [3, 4, 6.5], [9, 0, 5.5], [-11, 2, 4.5]]) el(ctx, x, y, r, r, k.c1); el(ctx, 7, -1.5, 0.9, 0.9, '#333'); el(ctx, 7, 1.8, 0.9, 0.9, '#333'); el(ctx, 9, 0, 1.6, 1, k.c3); },
 };
 
@@ -396,7 +557,7 @@ export function drawVehicle(ctx, veh, x, y, ang, opts = {}) {
   const { alpha = 1, scale = 1, tm = 0, lift = 0, sil = false } = opts;
   ctx.save();
   ctx.translate(x, y); ctx.globalAlpha = alpha;
-  const flying = ['plane', 'ship', 'ufo', 'cloud', 'dragon', 'phoenix', 'shard', 'orb'].includes(veh.shape);
+  const flying = ['plane', 'ship', 'ufo', 'cloud', 'dragon', 'phoenix', 'shard', 'orb', 'heli', 'manta', 'prism'].includes(veh.shape);
   const sh = (flying ? 8 : veh.shape === 'hover' ? 5 : 3) + lift;
   ctx.save(); ctx.translate(sh * 0.6, sh); ctx.rotate(ang); ctx.scale(scale, scale);
   ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(0, 0, 12, 6.5, 0, 0, 7); ctx.fill();

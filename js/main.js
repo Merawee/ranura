@@ -3,11 +3,11 @@ import { STEP, LAPS, P as PHYS, newCar, step, makeBot, simulateBot, brakeBudget 
 import * as reto from './reto.js?v=20261208a';
 import * as story from './story.js?v=20261206j';
 import { buildWorld, Ground, drawBridges, drawGantry, CH } from './world.js?v=20261206j';
-import { VEH, CATS, FREE, LEGS, RARITY, RAR_ORDER, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, CUST_COLORS, CUST_EXTRAS, CUST_TIRES, CUST_GLASS, CUST_TRAILS, customVeh, wheeled, PAINTS, PAINT_MAP, DIAS } from './vehicles.js?v=20261207a';
-import * as net from './net.js?v=20261208b';
+import { VEH, CATS, FREE, LEGS, RARITY, RAR_ORDER, drawVehicle, avatarURL, AV_COLORS, AV_PAT, AV_PATS, avCol, avPat, avId, avDecode, avEncode, AV_PAT_N, AV_ACC, AV_VIS, AV_STK, CUST_COLORS, CUST_EXTRAS, CUST_TIRES, CUST_GLASS, CUST_TRAILS, customVeh, wheeled, PAINTS, PAINT_MAP, DIAS } from './vehicles.js?v=20261217a';
+import * as net from './net.js?v=20261217a';
 import * as rt from './rt.js?v=20261208b';
 import { TRAILS, TR_MAP, TR_CATS, LEGACY_TR, trailSim, trailDraw } from './trails.js?v=20261207a';
-import * as meta from './meta.js?v=20261208b';
+import * as meta from './meta.js?v=20261217a';
 import { ROBOTS } from './robots.js?v=20261203q';
 import { START, today, msToMidnight, mapForDay, trackId, pastDays, addDays, weekStart, weekEnd, dayClosed, pastWeeks, gpSat, nextGpSat, gpId, gpClosed, gpMap, GP_FIRST } from './maps.js?v=20261210a';
 
@@ -27,6 +27,7 @@ if (!store.id) {
 function fixStore() {
   store.id ||= uuid();
   store.secret ||= uuid() + uuid();
+  store.dev ||= uuid().slice(0, 8);   // id de este dispositivo (solo local) para saber si una subida a la nube llegó (ver pushSave)
   store.cust ||= {};   // personalización de cada vehículo
   store.avatar ??= avId(Math.floor(Math.random() * AV_COLORS.length), 0);
   store.veh ??= 0; store.owned ||= [...FREE]; store.coins ??= 150; store.xp ??= 0; store.races ??= 0; store.mute ??= false;
@@ -45,6 +46,10 @@ function fixStore() {
   store.story ||= { s: {}, t: {} };        // modo historia: estrellas (s) y mejor tiempo en ms (t) de cada nivel
   // premios de hoy de Supervivencia y del Reto del día (2026-12-08): cofres abiertos, reto terminado y objetivo
   if (!store.modes || store.modes.day !== today()) store.modes = { day: today(), chests: 0, done: false, goal: false };
+  // cofres de Supervivencia por abrir (2026-12-17): e = conseguidos, o = abiertos (claves «AAAAMMDD:n»); pendientes = e − o
+  store.svBox ||= { e: [], o: [] };
+  { const lim = addDays(today(), -60).replace(/-/g, ''), b = store.svBox, open = new Set(b.o);
+    b.e = b.e.filter((k) => !(open.has(k) && k.slice(0, 8) < lim)); b.o = b.o.filter((k) => b.e.includes(k)); }
   if (!store.owned.includes(store.veh)) store.veh = store.owned[0] ?? 0;
   // historial: cada entrada lleva su día. m1 es el 3 de diciembre; los mapas fijos m2–m6
   // de la versión anterior se quedan guardados pero ya no cuentan para copas.
@@ -68,6 +73,9 @@ let pushT = 0, pushing = false, changeN = 0;
 const save = () => { store.at = Date.now(); store.dirty = true; changeN++; saveLocal(); schedulePush(); };
 saveLocal();
 const myVeh = () => customVeh(VEH[store.veh] || VEH[0], store.cust[store.veh]);
+// vehículo de un fantasma con la estela con la que corrió esa carrera (2026-12-17: antes salía la de serie del vehículo)
+const ghostVeh = (car, trail) => { const v = VEH[car] || VEH[0]; return trail && TR_MAP[trail] ? customVeh(v, { trail }) : v; };
+let raceTrail = '';   // estela puesta al empezar la carrera (se guarda con el récord y viaja con el fantasma)
 const ownVeh = (v) => (store.owned.includes(v.id) ? customVeh(v, store.cust[v.id]) : v);
 const me = () => ({ id: store.id, secret: store.secret });
 
@@ -75,13 +83,14 @@ const me = () => ({ id: store.id, secret: store.secret });
 // Se entra con solo el nombre (decisión del usuario). El progreso viaja en saves.data con un
 // número de revisión: si otro dispositivo guardó antes, se mezclan las dos copias.
 const SYNC = ['name', 'avatar', 'veh', 'owned', 'coins', 'xp', 'races', 'pb', 'hist', 'meds', 'cups', 'giftAt', 'giftV', 'weeks', 'weekWins', 'cust', 'fav', 'tries', 'pink', 'trOwned', 'at',
-  'gems', 'streak', 'mis', 'chestLv', 'offers', 'pass', 'paints', 'titles', 'title', 'fx', 'fxOn', 'div', 'divs', 'duelS', 'story', 'modes'];
+  'gems', 'streak', 'mis', 'chestLv', 'offers', 'pass', 'paints', 'titles', 'title', 'fx', 'fxOn', 'div', 'divs', 'duelS', 'story', 'modes', 'acks', 'svBox', 'svComp'];
 function snapshot() {
   const d = {};
   for (const k of SYNC) if (store[k] !== undefined) d[k] = store[k];
   // de los récords personales solo viaja el fantasma de hoy (el único con el que se corre)
   const cur = trackId(today());
   d.pb = {}; for (const [k, p] of Object.entries(store.pb)) d.pb[k] = k === cur ? p : { ms: p.ms };
+  d.acks = { ...(store.acks || {}) };
   return d;
 }
 // a = este dispositivo, b = la nube (la misma cuenta). Lo ganado se suma como unión o máximo;
@@ -101,6 +110,9 @@ function mergeSave(a, b) {
     else if (n === b) m[k] = b[k];                                                     // copias de antes del arreglo
   }
   m.divs = { ...(b.divs || {}), ...(a.divs || {}) };
+  m.acks = { ...(a.acks || {}), ...(b.acks || {}) };
+  { const x = a.svBox || {}, y = b.svBox || {}; m.svBox = { e: [...new Set([...(x.e || []), ...(y.e || [])])], o: [...new Set([...(x.o || []), ...(y.o || [])])] }; }
+  m.svComp = Math.max(a.svComp | 0, b.svComp | 0);   // última subida de cada dispositivo que ya está en la nube
   m.duelS = { w: 0, l: 0, d: 0 }; for (const k of ['w', 'l', 'd']) m.duelS[k] = Math.max((a.duelS || {})[k] | 0, (b.duelS || {})[k] | 0);
   m.tries = {};
   for (const o of [b.tries || {}, a.tries || {}]) for (const [k, v] of Object.entries(o)) m.tries[k] = Math.max(m.tries[k] | 0, v | 0);
@@ -135,7 +147,12 @@ function mergeSave(a, b) {
 }
 function adopt(data, rev) {
   const keep = { id: store.id, secret: store.secret, mute: store.mute, pending: store.pending, dirty: store.dirty };
-  store = Object.assign(mergeSave(store, data), keep, { rev, wBase: walletOf(data) });
+  // Arreglo 2026-12-17 (saldos distintos): si nuestra última subida SÍ llegó a la nube aunque no recibimos la respuesta
+  // (p. ej. la subida «keepalive» al cerrar la app en el móvil), la nube ya incluye lo ganado/gastado hasta entonces:
+  // se cuenta desde ese saldo y no desde wBase, que lo sumaría (o restaría) dos veces.
+  const hit = data.acks && store.dev && Array.isArray(store.sent) && store.sent.find((x) => x.sid === data.acks[store.dev]);
+  const a = hit ? { ...store, wBase: hit.w } : store;
+  store = Object.assign(mergeSave(a, data), keep, { rev, wBase: walletOf(data), sent: [] });
   fixStore(); saveLocal(); afterSync();
 }
 // repinta lo que esté a la vista tras recibir datos de la nube
@@ -156,9 +173,11 @@ async function pushSave(keepalive = false) {
   pushing = true; clearTimeout(pushT);
   try {
     for (let i = 0; i < 3; i++) {
-      const n0 = changeN, snap = snapshot();
+      const n0 = changeN, snap = snapshot(), sid = uuid().slice(0, 12);
+      snap.acks[store.dev] = sid;
+      store.sent = [...(Array.isArray(store.sent) ? store.sent : []), { sid, w: walletOf(snap) }].slice(-8); saveLocal();   // subidas sin respuesta aún (ver adopt)
       const r = await net.putSave(me(), snap, store.rev | 0, keepalive);
-      if (r && r.ok) { store.rev = r.rev; store.wBase = walletOf(snap); if (changeN === n0) store.dirty = false; else schedulePush(); saveLocal(); break; }
+      if (r && r.ok) { store.rev = r.rev; store.wBase = walletOf(snap); store.acks = snap.acks; store.sent = []; if (changeN === n0) store.dirty = false; else schedulePush(); saveLocal(); break; }
       if (r && r.error === 'conflict') { adopt(r.data, r.rev); continue; }
       break;   // sin registrar aún (noplayer) o sin permiso: se reintenta en el próximo cambio
     }
@@ -179,7 +198,7 @@ async function switchAccount(name, pin) {
   if (store.name && store.dirty) await pushSave();
   const r = await net.login(name, store.secret, pin);
   if (!r || !r.ok) return r;
-  const keep = { secret: store.secret, mute: store.mute, pinOk: true };
+  const keep = { secret: store.secret, mute: store.mute, pinOk: true, dev: store.dev };
   // si la cuenta aún no tiene copia en la nube, at = 0: al llegar la de su otro dispositivo, manda esa
   store = Object.assign({ ...(r.data || {}) }, keep, { id: r.id, name: r.name, avatar: r.data && r.data.avatar != null ? r.data.avatar : r.avatar | 0, rev: r.rev | 0, dirty: false, pending: false, wBase: walletOf(r.data) });
   if (!r.data) store.at = 0;
@@ -351,7 +370,7 @@ let watchG = null, watchT = 0;
 // Freno prohibido: frenadas que quedan (null = sin límite), si la de ahora cuenta y si el dedo estaba puesto
 let brakesLeft = null, braking = false, lastTh = false;
 // Supervivencia / niveles sin salirse: la carrera acaba tras salirse (endAt = metros), y km anunciado
-let endAt = null, survKm = 0, storyFail = false;
+let endAt = null, survKm = 0, storyFail = false, runChests = 0;
 // Supervivencia (2026-12-08): lápidas de los demás (dónde acabaron hoy) y la siguiente por adelantar
 let tombs = [], tombNext = 0;
 const modesToday = () => { if (!store.modes || store.modes.day !== day) store.modes = { day, chests: 0, done: false, goal: false }; return store.modes; };
@@ -366,14 +385,19 @@ function showOnly(...ids) {
   for (const id of ['home', 'hud', 'pReg', 'pRes', 'pGarage', 'pProfile', 'pBoard', 'pSet', 'pRival', 'pMsg', 'pGift', 'pMeta', 'pDuel', 'pStory', 'pOnline']) $(id).classList.toggle('hide', !ids.includes(id));
 }
 
+// Supervivencia ya acabada (trompo de «¡FIN!» en pantalla): repetir o salir primero cierra la partida
+// y enseña los resultados, para no perder los metros, el oro ni el récord (2026-12-17)
+function survEnding() { if (TR.kind === 'surv' && state === 'race' && endAt != null) { finishTime = ticks * STEP; finish(); return true; } return false; }
 function startRace() {
+  if (survEnding()) return;
   if (TR.kind === 'gp' && !gpActive()) { toast('El Gran Premio se corre el sábado y el domingo'); return; }
   audioInit();
   showOnly('hud');
   car = newCar(); prevCar = { ...car };
+  raceTrail = curTrail();
   ticks = 0; countT = 0; lapTimes = []; ghostRec = []; finishTime = 0; acc = 0; lights = 0;
   trails.clear(); skids.length = 0;
-  brakesLeft = TR.brakes ?? null; braking = false; lastTh = false; endAt = null; survKm = 0; storyFail = false;
+  brakesLeft = TR.brakes ?? null; braking = false; lastTh = false; endAt = null; survKm = 0; storyFail = false; runChests = 0;
   state = 'count';
   if (!AUTO) {   // el piloto automático (pruebas) no cuenta carreras ni intentos
     store.races++;
@@ -384,7 +408,7 @@ function startRace() {
   $('hLap').textContent = TR.kind === 'surv' ? '0 m' : `VUELTA 1/${laps()}`; $('hTime').textContent = '00.00'; $('hDelta').textContent = '';
   $('hBrakes').classList.toggle('hide', brakesLeft == null); $('hBrakes').classList.remove('out');
   if (TR.kind === 'surv') { rival = null; loadBoard(TR.id); buildTombs(); }
-  else if (TR.kind === 'story') { const g = storyGhost[TR.level]; rival = g ? { name: 'Tu mejor', time: g.ms, ghost: g.ghost, car: store.veh, avatar: store.avatar, me: true } : null; }
+  else if (TR.kind === 'story') { const g = storyGhost[TR.level]; rival = g ? { name: 'Tu mejor', time: g.ms, ghost: g.ghost, car: g.car ?? store.veh, trail: g.tr, avatar: store.avatar, me: true } : null; }
   const h = $('hint'); h.classList.toggle('hide', store.races > 3); h.style.opacity = 1;
   if (TR.kind === 'online') { rival = null; onRemote.clear(); onSendT = 0; if (onLate > 0) countT = Math.min(LIGHT * 2 - STEP, onLate); onLate = 0; }   // los rivales van en directo
   else if (TR.kind !== 'surv' && TR.kind !== 'story' && (!rival || rival.auto)) { pickDefaultRival(); loadBoard(TR.id); }
@@ -392,7 +416,7 @@ function startRace() {
   showRivalPill();
   const p = worldAt(T, 0, 0); cam.x = p.x; cam.y = p.y;
 }
-function exitToMenu() { state = 'menu'; banner(''); if (TR.kind === 'duel' && duel) abandonDuel(); if (TR.kind === 'online') { leaveOnline(true); toast('Has abandonado la carrera online'); } if (TR.kind === 'story') openStory(TR.level); else openHome(); }
+function exitToMenu() { if (survEnding()) return; state = 'menu'; banner(''); if (TR.kind === 'duel' && duel) abandonDuel(); if (TR.kind === 'online') { leaveOnline(true); toast('Has abandonado la carrera online'); } if (TR.kind === 'story') openStory(TR.level); else openHome(); }
 
 let bannerT = 0;
 function banner(text, ms = 1000) {
@@ -439,8 +463,11 @@ function tick() {
       survKm = km;
       // cada 5 km, un cofre (se cobran al acabar; los de hoy ya abiertos no se repiten)
       if (km % 5 === 0 && km / 5 <= reto.SV_CHEST_MAX) {
-        const c = reto.svChest(km / 5), got = km / 5 <= (modesToday().chests | 0);
-        banner(got ? `${km} KM · cofre de hoy ya abierto` : `🎁 ¡COFRE DE ${c.name}!`, 1500); if (!got) { chime(); buzz(30); }
+        const i = km / 5, c = reto.svChest(i), md = modesToday(), got = i <= (md.chests | 0);
+        // 2026-12-17: el cofre se guarda en el momento (antes solo se cobraba al ver los resultados y se
+        // perdía al repetir o salir durante el trompo); se abre luego desde 🎁, como los de nivel
+        if (!got && !AUTO) { md.chests = i; svEarn(day, i); runChests++; save(); }
+        banner(got ? `${km} KM · cofre de hoy ya conseguido` : `🎁 ¡COFRE DE ${c.name}! · guardado`, 1500); if (!got) { chime(); buzz(30); }
       } else { banner(`${km} KM · ¡MÁS RÁPIDO!`, 1000); beep(990, 0.12, 0.1, 'triangle'); }
     }
     // has adelantado la lápida de alguien
@@ -507,7 +534,7 @@ async function finish() {
   const time = finishTime, ms = Math.round(time * 1000);
   const isDuel = TR.kind === 'duel';
   const old = pb(), improved = !AUTO && !isDuel && (!old || ms < old.ms);
-  if (improved) store.pb[TR.id] = { ms, ghost: ghostRec };
+  if (improved) store.pb[TR.id] = raceTrail ? { ms, ghost: ghostRec, tr: raceTrail } : { ms, ghost: ghostRec };
   const medal = medalFor(TR, time);
   // el piloto automático (?auto, solo pruebas) no da premios ni guarda récords: así no se pueden
   // sacar monedas, medallas ni un récord del bot que luego se enviaría con flushPending.
@@ -590,21 +617,14 @@ async function finishMode() {
   let coins = pays && !surv ? 5 : 0, pink = pays ? RACE_PINK : 0, gems = 0, xp = pays ? 20 : 0;
   let improved = false, old = null, stars = 0, prevStars = 0, passPts = 0;
   const lines = [], passWhy = [];
-  const md = modesToday(), prevChests = md.chests | 0;
   if (surv) {
     old = store.pb[TR.id] || null; improved = !AUTO && (!old || dist > old.ms);
     if (improved) store.pb[TR.id] = { ms: dist };
     // 2026-12-04, a petición del usuario: oro −60 % (antes 4 por km) y XP −50 % (antes 20 + 5 por km, máx. 60)
     if (!AUTO) { const km = Math.floor(dist / 1000); coins += Math.round(km * 4 * 0.4); xp = Math.round((xp + Math.min(60, km * 5)) * 0.5); }
     if (!AUTO) {
-      // cofres de cada 5 km (2026-12-08): solo los que aún no abriste hoy
-      const n = Math.min(reto.SV_CHEST_MAX, Math.floor(dist / reto.SV_CHEST_M));
-      for (let i = prevChests + 1; i <= n; i++) {
-        const c = reto.svChest(i);
-        coins += c.gold; pink += c.pink; gems += c.gems; passPts += c.pts;
-        lines.push(`🎁 Cofre de ${c.name.toLowerCase()} (${c.km} km) · ${rewardText(c)}`);
-      }
-      if (n > prevChests) { md.chests = n; let cp = 0; for (let i = prevChests + 1; i <= n; i++) cp += reto.svChest(i).pts; passWhy.push(`${cp} por los cofres`); }
+      // cofres de cada 5 km: ya se guardaron al pasar por el pórtico; se abren desde 🎁 (2026-12-17)
+      if (runChests) lines.push(`🎁 ${runChests === 1 ? 'Has conseguido 1 cofre' : `Has conseguido ${runChests} cofres`}: ábre${runChests === 1 ? 'lo' : 'los'} en 🎁`);
       // pase: 2 puntos por km, como mucho 40
       const kp = Math.min(40, Math.floor(dist / 1000) * 2); if (kp) { passPts += kp; passWhy.unshift(`${kp} por los km`); }
     }
@@ -617,7 +637,7 @@ async function finishMode() {
       coins += rw.gold; pink += rw.pink; gems += rw.gems; xp += stars * 5;
       if (stars > prevStars) store.story.s[n] = stars;
       if (!store.story.t[n] || ms < store.story.t[n]) store.story.t[n] = ms;
-      if (!storyGhost[n] || ms < storyGhost[n].ms) storyGhost[n] = { ms, ghost: ghostRec };
+      if (!storyGhost[n] || ms < storyGhost[n].ms) storyGhost[n] = { ms, ghost: ghostRec, car: store.veh, tr: raceTrail };
       if (rw.ch) lines.push(`📖 ¡Capítulo ${n / story.PER_CH} completado! ${rewardText({ gold: story.CH_GOLD })}`);
     }
   }
@@ -629,7 +649,7 @@ async function finishMode() {
     if (sto) ev.push(['medal', stars]);
     if (!car.crashes) ev.push(['clean', 1]);
     if (sto && stars > 0) ev.push(['story', 1]);
-    if (surv) { const km = Math.floor(dist / 1000); ev.push(['svkm', km], ['svdist', km], ['svchest', Math.max(0, Math.min(reto.SV_CHEST_MAX, Math.floor(dist / reto.SV_CHEST_M)) - prevChests)]); }
+    if (surv) { const km = Math.floor(dist / 1000); ev.push(['svkm', km], ['svdist', km]); }   // «abre un cofre» cuenta al abrirlo (svOpen)
     for (const [e, n] of ev) if (n > 0) applyMissions(meta.missionEvent(store, day, e, n), lines);
     const st = meta.touchStreak(store, day);
     if (st) { grant(st.reward); lines.push(`🔥 Racha: día ${st.n}${st.k === 7 ? ' · ¡semana completa, premio doble!' : ''} · ${rewardText(st.reward)}${st.lost ? `<br><span class="muted">Se perdió la racha anterior de ${st.lost} días</span>` : ''}`); }
@@ -667,7 +687,7 @@ async function finishMode() {
   $('rPlace').textContent = '';
   showOnly('pRes');
   if (store.fxOn && !AUTO && !failed) finishFx(store.fxOn);
-  offerChest();
+  offerChest(runChests > 0);
   if (sto || !net.online || AUTO) return;
   // tabla del día del modo (si el servidor aún no tiene las tablas nuevas, no pasa nada: queda el récord local)
   try {
@@ -683,6 +703,9 @@ async function submitScore(ms) {
     const g = await net.register(me(), store.name, store.avatar);
     if (g && g.ok) r = await net.submit(me(), TR.id, ms, store.veh, store.avatar, p ? p.ghost : ghostRec);
   }
+  // la estela con la que se hizo la marca (para que los demás vean el fantasma con ella)
+  const tr = p ? p.tr : raceTrail;
+  if (r && r.ok && tr && TR.kind !== 'surv') net.setTrail(me(), TR.id, ms, tr).catch(() => {});
   return r;
 }
 async function flushPending() {
@@ -694,7 +717,8 @@ async function flushPending() {
       const p = store.pb[id];
       if (!p || (!p.ghost && !id.startsWith('sv'))) continue;   // la supervivencia no lleva fantasma (solo metros)
       let r = await net.submit(me(), id, p.ms, store.veh, store.avatar, p.ghost);
-      if (r && r.error === 'noplayer') { await net.register(me(), store.name, store.avatar); await net.submit(me(), id, p.ms, store.veh, store.avatar, p.ghost); }
+      if (r && r.error === 'noplayer') { await net.register(me(), store.name, store.avatar); r = await net.submit(me(), id, p.ms, store.veh, store.avatar, p.ghost); }
+      if (r && r.ok && p.tr) await net.setTrail(me(), id, p.ms, p.tr).catch(() => {});
     }
     store.pending = false; save();
   } catch {}
@@ -845,9 +869,9 @@ function cpuRival(tr) { return { name: 'Rayo (CPU)', time: Math.round(tr.bot.tim
 // Rival por defecto: el récord absoluto del día (aunque sea tuyo), con su fantasma.
 function pickDefaultRival() {
   const top = (board.get(TR.id) || [])[0], p = pb();
-  if (p && (!top || p.ms <= top.time_ms)) rival = { name: store.name, time: p.ms, ghost: p.ghost, car: store.veh, avatar: store.avatar, me: true, auto: true };
+  if (p && (!top || p.ms <= top.time_ms)) rival = { name: store.name, time: p.ms, ghost: p.ghost, car: store.veh, trail: p.tr, avatar: store.avatar, me: true, auto: true };
   else if (top) {
-    rival = { name: top.name, time: top.time_ms, ghost: top.ghost || null, car: top.car | 0, avatar: top.avatar | 0, me: top.player_id === store.id, auto: true };
+    rival = { name: top.name, time: top.time_ms, ghost: top.ghost || null, car: top.car | 0, trail: top.trail, avatar: top.avatar | 0, me: top.player_id === store.id, auto: true };
     if (!top.ghost && net.online) {
       const want = rival;
       net.ghost(TR.id, top.player_id).then((g) => { if (g && Array.isArray(g.ghost)) { top.ghost = g.ghost; if (rival === want) want.ghost = g.ghost; } }).catch(() => {});
@@ -1000,19 +1024,19 @@ function render(alpha, dt) {
     ents.push({ key: 'demo', veh: myVeh(), p, v: demo.v, drift: demo.ex, on: true, br: onBridge(T, s) });
   } else if (state === 'watch') {
     const q = ghostAt(watchG.ghost, watchT) || ghostAt(watchG.ghost, ghostDur(watchG.ghost) - 0.01);
-    if (q) ents.push({ key: 'watch', veh: VEH[watchG.car] || VEH[0], p: pose(q.s, q.d, q.dd, q.v, 0, 0), v: q.v, drift: 0, on: true, br: onBridge(T, q.s), label: watchG.name });
+    if (q) ents.push({ key: 'watch', veh: ghostVeh(watchG.car, watchG.trail), p: pose(q.s, q.d, q.dd, q.v, 0, 0), v: q.v, drift: 0, on: true, br: onBridge(T, q.s), label: watchG.name });
   } else {
     const t = state === 'race' ? (ticks + alpha) * STEP : state === 'done' ? finishTime : 0;
     const gs = [];
     const mine = pb();
-    if (rival && rival.ghost) gs.push({ g: rival.ghost, name: rival.name, car: rival.car, key: 'rival' });
+    if (rival && rival.ghost) gs.push({ g: rival.ghost, name: rival.name, car: rival.car, trail: rival.trail, key: 'rival' });
     // solo el fantasma del líder; el récord personal solo sale si no hay otro rival
     // (en Supervivencia el récord son solo metros, sin fantasma: 2026-12-04, se quedaba congelado al repetir)
-    if (mine && Array.isArray(mine.ghost) && !(rival && rival.ghost)) gs.push({ g: mine.ghost, name: 'Tu récord', car: store.veh, key: 'pb' });
+    if (mine && Array.isArray(mine.ghost) && !(rival && rival.ghost)) gs.push({ g: mine.ghost, name: 'Tu récord', car: store.veh, trail: mine.tr, key: 'pb' });
     if (state !== 'done') for (const x of gs) {
       const q = ghostAt(x.g, t) || (t > 0 ? null : { s: 0, d: x.g[0]?.[1] || 0, v: 0, dd: 0 });
       if (!q) continue;
-      ents.push({ key: x.key, veh: VEH[x.car] || VEH[0], p: pose(q.s, q.d, q.dd, q.v, 0, 0), v: q.v, drift: 0, on: true, br: onBridge(T, q.s), alpha: 0.25, label: x.name, ghost: true });
+      ents.push({ key: x.key, veh: ghostVeh(x.car, x.trail), p: pose(q.s, q.d, q.dd, q.v, 0, 0), v: q.v, drift: 0, on: true, br: onBridge(T, q.s), alpha: 0.25, label: x.name, ghost: true });
     }
     if (TR.kind === 'online' && room) onEnts(ents, dt);   // los rivales de la sala, en directo
     if (car.crash > 0) {
@@ -1351,7 +1375,7 @@ function updateClock() {
   fixGift();
   const g = store.giftAt - Date.now();
   $('giftT').textContent = g <= 0 ? '¡Listo!' : `${Math.floor(g / 3600000)}:${String(Math.floor(g / 60000) % 60).padStart(2, '0')}`;
-  const nb = chestsLeft() + (g <= 0 ? 1 : 0);   // cosas por abrir: cofres guardados + el regalo si está listo
+  const nb = chestsLeft() + svLeft() + (g <= 0 ? 1 : 0);   // cosas por abrir: cofres guardados (de nivel y de Supervivencia) + el regalo si está listo
   $('giftDot').classList.toggle('hide', !nb); $('giftDot').textContent = nb || '';
   if (!$('pGift').classList.contains('hide')) $('giftNext').textContent = g > 0 ? `🎁 Próximo regalo en ${Math.floor(g / 3600000)} h ${String(Math.floor(g / 60000) % 60).padStart(2, '0')} min` : '🎁 ¡El regalo de siempre está listo!';
 }
@@ -1415,9 +1439,9 @@ let rvRow = null;
 async function rowGhost(r) {
   if (r.robot) return robotRival(TR.day);
   if (r.cpu) return cpuRival(TR);
-  if (r.player_id === store.id) { const p = pb(); return p ? { name: 'Tu récord', time: p.ms, ghost: p.ghost, car: store.veh, avatar: store.avatar, me: true } : null; }
-  if (!r.ghost) { const g = await net.ghost(TR.id, r.player_id); if (!g || !Array.isArray(g.ghost)) return null; r.ghost = g.ghost; }
-  return { name: r.name, time: r.time_ms, ghost: r.ghost, car: r.car | 0, avatar: r.avatar | 0 };
+  if (r.player_id === store.id) { const p = pb(); return p ? { name: 'Tu récord', time: p.ms, ghost: p.ghost, car: store.veh, trail: p.tr, avatar: store.avatar, me: true } : null; }
+  if (!r.ghost) { const g = await net.ghost(TR.id, r.player_id); if (!g || !Array.isArray(g.ghost)) return null; r.ghost = g.ghost; r.trail ??= g.trail; }
+  return { name: r.name, time: r.time_ms, ghost: r.ghost, car: r.car | 0, trail: r.trail, avatar: r.avatar | 0 };
 }
 function openRival(r) {
   rvRow = r;
@@ -1511,22 +1535,48 @@ $('bCont').onclick = () => {
 let giftOpen = false, boxKind = 'gift';
 function chestsLeft() { return AUTO || store.chestLv == null ? 0 : Math.max(0, levelInfo(store.xp).lv - store.chestLv); }
 const giftReady = () => { fixGift(); return store.giftAt <= Date.now(); };
+// Cofres de Supervivencia (2026-12-17): se guardan al pasar por el pórtico y se abren aquí, como los de nivel
+const svKey = (d, i) => d.replace(/-/g, '') + ':' + i;
+function svEarn(d, i) { const k = svKey(d, i); if (!store.svBox.e.includes(k)) store.svBox.e.push(k); }
+function svPending() { if (AUTO || !store.svBox) return []; const o = new Set(store.svBox.o); return store.svBox.e.filter((k) => !o.has(k)); }
+const svLeft = () => svPending().length;
+const svChestOf = (k) => reto.svChest(Math.max(1, Math.min(reto.SV_CHEST_MAX, +k.split(':')[1] || 1)));
+// Una sola vez por cuenta: los cofres que se perdían antes del arreglo (al repetir o salir durante el trompo final,
+// o al cerrar la app, no se cobraban). No queda registro de cuáles fueron, así que se devuelven los cofres de su
+// mejor partida de Supervivencia desde que hay cofres (2026-12-08) hasta el día del arreglo.
+// Solo para Merapepote (decisión del usuario el 2026-12-17: fue el único que avisó del problema).
+const SV_COMP_IDS = ['0e4c47c5-a2de-49b3-b97a-8892fe93de18'];
+async function svCompensate() {
+  if (store.svComp || !net.online || !store.name || AUTO || !SV_COMP_IDS.includes(store.id)) return;
+  try {
+    const best = await net.svBest(store.id, 'sv20261208', 'sv20261218');
+    const n = Math.min(reto.SV_CHEST_MAX, Math.floor(best / reto.SV_CHEST_M));
+    for (let i = 1; i <= n; i++) { const k = 'comp:' + i; if (!store.svBox.e.includes(k)) store.svBox.e.push(k); }
+    store.svComp = 1; save(); updateClock();
+    if (n) message('🎁', 'COFRES DE SUPERVIVENCIA', `Algunos cofres de Supervivencia se perdían si repetías o salías antes de ver los resultados. Ya está arreglado: ahora se guardan en cuanto pasas por el pórtico.<br><br>Para compensarte, tienes <b>${n} cofre${n > 1 ? 's' : ''}</b> esperándote en 🎁.`);
+  } catch {}
+}
 function showBox(kind) {
   audioInit();
   giftOpen = false; boxKind = kind;
-  const n = chestsLeft();
-  $('giftBox').textContent = '🎁'; $('giftBox').className = 'giftbox' + (kind === 'chest' ? ' chest' : '');
-  $('giftTitle').textContent = kind === 'chest' ? `COFRE DE NIVEL ${store.chestLv + 1}` : 'REGALO PARA GAY';
-  $('giftHint').textContent = kind === 'chest' ? `Tócalo para abrirlo${n > 1 ? ` · tienes ${n} cofres` : ''}. Si lo guardas, lo tendrás en 🎁` : 'Toca el regalo para abrirlo';
+  const n = kind === 'sv' ? svLeft() : chestsLeft(), sv = kind === 'sv' && svPending()[0];
+  $('giftBox').textContent = '🎁'; $('giftBox').className = 'giftbox' + (kind !== 'gift' ? ' chest' : '');
+  $('giftTitle').textContent = kind === 'chest' ? `COFRE DE NIVEL ${store.chestLv + 1}` : sv ? `COFRE DE ${svChestOf(sv).name}` : 'REGALO PARA GAY';
+  $('giftHint').textContent = kind !== 'gift' ? `${sv ? `Supervivencia · ${svChestOf(sv).km} km. ` : ''}Tócalo para abrirlo${n > 1 ? ` · tienes ${n} cofres` : ''}. Si lo guardas, lo tendrás en 🎁` : 'Toca el regalo para abrirlo';
   $('giftTitle').classList.remove('hide'); $('giftHint').classList.remove('hide'); $('giftRew').classList.add('hide');
-  $('giftOk').textContent = kind === 'chest' ? 'GUARDAR' : 'LUEGO'; $('giftFx').textContent = '';
+  $('giftOk').textContent = kind !== 'gift' ? 'GUARDAR' : 'LUEGO'; $('giftFx').textContent = '';
   $('pGift').classList.remove('hide');
   updateClock();
 }
 // tras una carrera: si hay cofre nuevo, se ofrece abrirlo ya
-function offerChest() { if (chestsLeft() && $('pGift').classList.contains('hide')) showBox('chest'); }
+// sv = la partida de Supervivencia que acaba de terminar trajo cofres: se ofrecen también
+function offerChest(sv = false) {
+  if (!$('pGift').classList.contains('hide')) return;
+  if (chestsLeft()) showBox('chest'); else if (sv && svLeft()) showBox('sv');
+}
 $('bGift').onclick = () => {
   if (chestsLeft()) return showBox('chest');
+  if (svLeft()) return showBox('sv');
   if (giftReady()) return showBox('gift');
   const g = store.giftAt - Date.now();
   toast(`Próximo puto regalo en ${Math.floor(g / 3600000)} h ${Math.floor(g / 60000) % 60} min`);
@@ -1542,6 +1592,15 @@ $('giftBox').onclick = () => {
     const got = [c.trail ? `💨 Estela <b>${TR_MAP[c.trail].name}</b>` : '', c.car != null ? `🚗 Vehículo <b>${VEH[c.car].name}</b>` : ''].filter(Boolean).join('<br>');
     head = `¡COFRE DE NIVEL ${c.lv}!`;
     body = `<div class="rew" style="font-size:24px">${rewardText(c)}</div>${got ? `<div style="margin:6px 0">${got}</div>` : ''}<div class="muted">Cada nivel trae un cofre; cada 5 una estela y cada 10 un vehículo.</div>`;
+  } else if (boxKind === 'sv') {
+    const k = svPending()[0];
+    if (!k) { $('pGift').classList.add('hide'); return; }
+    giftOpen = true;
+    const c = svChestOf(k);
+    store.svBox.o.push(k); grant(c);   // oro, rosas, diamante y puntos del pase; se guarda antes de la animación
+    setTimeout(() => missionEv('svchest'), 1200);
+    head = `¡COFRE DE ${c.name}!`;
+    body = `<div class="rew" style="font-size:24px">${rewardText(c)}</div><div style="margin:6px 0">🎫 +${c.pts} puntos del pase</div><div class="muted">Supervivencia: un cofre cada 5 km, una vez al día cada uno.</div>`;
   } else {
     if (!giftReady()) { $('pGift').classList.add('hide'); return; }
     giftOpen = true;
@@ -1567,12 +1626,13 @@ $('giftBox').onclick = () => {
     }
     $('gRewH').textContent = head; $('gRewB').innerHTML = body;
     $('giftRew').classList.remove('hide');
-    $('giftOk').textContent = chestsLeft() || giftReady() ? 'SIGUIENTE' : '¡GENIAL!';
+    $('giftOk').textContent = chestsLeft() || svLeft() || giftReady() ? 'SIGUIENTE' : '¡GENIAL!';
   }, 650);
 };
 // tras abrir uno, SIGUIENTE pasa al próximo cofre (o al regalo si está listo); GUARDAR / LUEGO cierran sin abrir
 $('giftOk').onclick = () => {
   if (giftOpen && chestsLeft()) return showBox('chest');
+  if (giftOpen && svLeft()) return showBox('sv');
   if (giftOpen && giftReady()) return showBox('gift');
   $('pGift').classList.add('hide');
 };
@@ -2076,7 +2136,7 @@ function setCustField(k, val) {
   save();
 }
 const FX_ICON = { confeti: '🎊', fuegos: '🎆', oro: '🪙', estrellas: '🌠', corazones: '💖', rayos: '⚡' };
-const DIA_SHAPE = { crystal: 'Hiperdeportivo tallado', shard: 'Nave esquirla', orb: 'Diamante flotante' };
+const DIA_SHAPE = { crystal: 'Hiperdeportivo tallado', shard: 'Nave esquirla', orb: 'Diamante flotante', prism: 'Prisma flotante' };
 function buyDiaCar(v) {
   if (spinning || store.owned.includes(v.id)) return;
   if ((store.gems | 0) < v.gems) { toast(`Te faltan ${v.gems - (store.gems | 0)} 💎 para ${v.name}`); return; }
@@ -2585,9 +2645,9 @@ async function acceptDuel(d) {
   let r; try { r = await net.duelAccept(me(), d.id); } catch { toast('Sin conexión. Prueba otra vez.'); return; }
   if (!r || !r.ok) { toast('Ese duelo ya no está disponible'); loadDuels(); return; }
   if (r.bet) addCoins(-r.bet);
-  duel = { id: r.id, seed: r.seed, bet: r.bet, role: 'b', a: { name: r.name, time: r.time, ghost: r.ghost, car: r.car | 0, avatar: r.avatar | 0 } }; setDuelLive(duel);
+  duel = { id: r.id, seed: r.seed, bet: r.bet, role: 'b', a: { name: r.name, time: r.time, ghost: r.ghost, car: r.car | 0, trail: r.trail, avatar: r.avatar | 0 } }; setDuelLive(duel);
   useTR(getDuelTR(r.seed));
-  rival = { name: r.name, time: r.time, ghost: Array.isArray(r.ghost) ? r.ghost : null, car: r.car | 0, avatar: r.avatar | 0 };
+  rival = { name: r.name, time: r.time, ghost: Array.isArray(r.ghost) ? r.ghost : null, car: r.car | 0, trail: r.trail, avatar: r.avatar | 0 };
   startRace();
 }
 async function cancelDuel(d) {
@@ -2612,6 +2672,7 @@ async function duelAfterRace(ms) {
   try {
     if (d.role === 'a') {
       const r = await net.duelPost(me(), d.id, ms, ghostRec, store.veh, store.avatar); setDuelLive(null);
+      if (r && r.ok && raceTrail) net.setTrail(me(), 'duel:' + d.id, ms, raceTrail).catch(() => {});
       if (r && r.ok) place.textContent = d.target ? `Reto enviado a ${d.target} · ${d.bet ? `apuesta ${d.bet}` : 'sin apuesta'} · te avisaremos del resultado` : `Duelo abierto · ${d.bet ? `apuesta ${d.bet}` : 'sin apuesta'} · en cuanto alguien lo corra verás el resultado`;
       else { if (d.bet) addCoins(d.bet); place.textContent = 'No se pudo registrar el duelo: apuesta devuelta'; }
     } else {
@@ -2697,7 +2758,7 @@ function onMsg(ev, p) {
   if (!room) return;
   if (ev === 'pos' && p.id && p.id !== store.id) {
     const o = onRemote.get(p.id) || {};
-    Object.assign(o, { s: +p.s || 0, d: +p.d || 0, v: +p.v || 0, at: performance.now(), fin: !!p.fin });
+    Object.assign(o, { s: +p.s || 0, d: +p.d || 0, v: +p.v || 0, at: performance.now(), fin: !!p.fin, tr: typeof p.tr === 'string' ? p.tr : o.tr });
     if (o.ds == null) { o.ds = o.s; o.dd = o.d; }
     onRemote.set(p.id, o);
   } else if (ev === 'poke') { clearTimeout(onPoll); onTimer(0); }
@@ -2803,7 +2864,7 @@ function onSend(now) {
   if (!onChan || !room || TR.kind !== 'online') return;
   if (now - onSendT < 160) return;
   onSendT = now;
-  onChan.send('pos', { id: store.id, s: Math.round(car.s * 10) / 10, d: Math.round(car.d * 10) / 10, v: Math.round(car.v), fin: state === 'done' });
+  onChan.send('pos', { id: store.id, s: Math.round(car.s * 10) / 10, d: Math.round(car.d * 10) / 10, v: Math.round(car.v), fin: state === 'done', tr: raceTrail || undefined });
 }
 function onLivePlace() {
   if (!room || !room.players) return null;
@@ -2826,7 +2887,7 @@ function onEnts(ents, dt) {
     const ts = Math.min(goal, o.s + (o.fin ? 0 : o.v * ext));
     const k = 1 - Math.exp(-dt * 10);
     o.ds += Math.abs(ts - o.ds) > 150 ? ts - o.ds : (ts - o.ds) * k; o.dd += (o.d - o.dd) * k;
-    ents.push({ key: 'on' + id, veh: VEH[q.car] || VEH[0], p: pose(o.ds, o.dd, 0, o.v, 0, 0), v: o.v, drift: 0, on: true, br: onBridge(T, o.ds), alpha: 0.55, label: q.name, ghost: true });
+    ents.push({ key: 'on' + id, veh: ghostVeh(q.car, o.tr), p: pose(o.ds, o.dd, 0, o.v, 0, 0), v: o.v, drift: 0, on: true, br: onBridge(T, o.ds), alpha: 0.55, label: q.name, ghost: true });
   }
 }
 // fin de carrera online: los premios de siempre al momento; el del puesto cuando acaba la sala
@@ -2935,5 +2996,5 @@ async function onRecover() {
 layout();
 { const p = worldAt(T, 0, 0); cam.x = p.x; cam.y = p.y; }
 openHome();
-syncCloud().then(flushPending).then(checkPin).then(settleAll).then(duelRecover).then(onRecover).then(loadDuels);
+syncCloud().then(flushPending).then(checkPin).then(svCompensate).then(settleAll).then(duelRecover).then(onRecover).then(loadDuels);
 requestAnimationFrame(frame);
