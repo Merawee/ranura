@@ -1,7 +1,7 @@
 // Canal en directo de Supabase Realtime (broadcast) sin la librería de Supabase: un WebSocket con el
 // protocolo de Phoenix. Lo usa la carrera online (2026-12-08) para pasarse las posiciones de los coches.
 // Si se corta, se reconecta solo. Nada de esto pasa por la base de datos.
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261218a';
 
 export function channel(name, onMsg) {
   const topic = 'realtime:' + name;

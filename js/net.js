@@ -1,5 +1,5 @@
 // Capa online: registro de nombre, envío de tiempos, tabla y fantasmas.
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=20261218a';
 
 export const online = !!(SUPABASE_URL && SUPABASE_KEY);
 const H = () => ({ apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json' });

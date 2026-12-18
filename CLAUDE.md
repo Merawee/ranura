@@ -6,6 +6,11 @@ Juego de carreras para móvil en el navegador, con un solo dedo: mantener para a
 
 Es un juego original, inspirado en la mecánica de "Race Time" (PeopleFun, ya cerrado). No copia su nombre, sus gráficos, sus circuitos ni sus vehículos (los del original incluyen marcas ajenas; los nuestros son propios).
 
+## Traslado de Supabase a otra cuenta (2026-12-18, a petición del usuario)
+- Copia completa previa: `backups/scores-2026-12-18-migracion.json` (9 tablas con todo: players 8, scores 56, player_keys 6, saves 8, player_pins 7, mode_scores 30, rooms 7, room_players 27, duels 0). Esquema recreado desde el real (tablas, índices, RLS, políticas, 39 funciones y permisos; sin pg_dump, todo por Management API). Datos copiados y comparados por hash: idénticos. Secuencias `duels_id_seq` y `rooms_id_seq` ajustadas. Probado: registro, PIN, login, sala y Realtime; la cuenta de prueba ZzMigra se borró. Los SQL de `supabase/` siguen valiendo para el proyecto nuevo.
+- Código: `js/config.js` apunta al nuevo (URL y anon), `net.js`/`rt.js` importan `config.js?v=20261218a`, `main.js` `?v=20261218a`. Los usuarios con la versión vieja en caché siguen escribiendo en el proyecto viejo hasta que se actualicen: antes de apagarlo, volver a copiar las filas nuevas (scores, players, saves…) al nuevo.
+- Nombre visible del proyecto = Shiwotrace (solo en Supabase; el repo/URL `ranura` y la clave `ranura.v2` se mantienen).
+
 ## Regla fija del usuario: nunca perder resultados ni clasificaciones
 El usuario lo pidió el 2026-12-03, para ahora y para cualquier cambio futuro.
 - Nunca borrar, vaciar ni reiniciar `scores`/`players` salvo que el usuario lo pida expresamente para filas concretas, ni cambiar lo que genera el mapa de un día ya jugado en `js/maps.js`.
@@ -42,7 +47,7 @@ El usuario lo pidió el 2026-12-03, para ahora y para cualquier cambio futuro.
 - `?auto` conduce con el bot (para pruebas; nunca envía tiempos).
 - Prueba de punta a punta: playwright-core con el Chrome instalado, vista 390×844 y supabase.co bloqueado (`page.route(...abort)`).
 - Despliegue: GitHub Pages (https://merawee.github.io/ranura/), repo Merawee/ranura, rama main.
-- Supabase: proyecto propio "ranura" (ref nphijuaqzhuhkxcqlgxx, org Mera), contraseña de la BD en `.env.local`. No mezclar con otros proyectos (instrucción del usuario). Se pausó aiddocs para liberar la plaza gratis.
+- Supabase: **desde el 2026-12-18 el proyecto se llama "shiwotrace"** y está en la cuenta nueva (org "You"), ref `jvdapcdwznitnbdkmkqt`, región eu-west-1. Token de esa cuenta (`SUPABASE_TOKEN_NUEVO`), contraseña de la BD (`SUPABASE_DB_PASSWORD_NUEVO`), ref y clave anon en `.env.local`. El token de la cuenta personal (`~/.supabase/access-token`) ya NO sirve para este proyecto: para la Management API usar el nuevo. Motivo del traslado: la cuenta personal tenía llenas las 2 plazas gratis y se quiso reservar para proyectos personales y para ChatBot. El proyecto viejo `nphijuaqzhuhkxcqlgxx` (cuenta personal) sigue vivo SIN usarse hasta que el usuario confirme; después pausarlo o borrarlo. No mezclar con otros proyectos (instrucción del usuario).
 
 ## Progresión (2026-12-04, a petición del usuario; lógica en `js/meta.js`, sin DOM, probada en Node)
 - **Diamantes** (`store.gems`, tercera moneda, empieza en 0; en `SYNC`, `mergeSave` como el oro). Los dan: las 3 misiones del día (1), el 7.º día de racha (1), cofres (20 % / cada 10 niveles), pase (niveles 7, 14, 21, 28, 30). Se gastan en la pestaña 💎 EXCLUSIVOS de la tienda: pinturas animadas (`PAINTS` en `js/vehicles.js`, `store.paints`, `store.cust[veh].paint`, se dibujan cambiando `c1` con el tiempo en `drawVehicle`), títulos de perfil (`TITLES`, `store.titles`, `store.title`, bajo el nombre en el perfil) y efectos de meta (`FINFX`, `store.fx`, `store.fxOn`; `finishFx()` lanza partículas DOM sobre la pantalla de resultados).
